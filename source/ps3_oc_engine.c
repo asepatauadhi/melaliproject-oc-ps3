@@ -9,6 +9,9 @@
 
 #include <ppu-lv2.h>
 #include <lv2/sysfs.h>
+#include <sysmodule/sysmodule.h>
+
+static int g_fs_loaded = 0;
 
 #define CFG_DIR_PATH  "/dev_hdd0/game/MLOC00001/USRDIR"
 #define CFG_FILE_PATH "/dev_hdd0/game/MLOC00001/USRDIR/melali_oc.cfg"
@@ -98,7 +101,7 @@ static int lv2_get_fan_policy(u8 *mode_out, u8 *speed_out) {
         return -1;
     }
     if (mode_out)  *mode_out  = mode;
-    if (speed_out) *speed_out = speed;
+    if (speed_out) *speed_out = (speed > 0) ? speed : unk;
     return 0;
 }
 
@@ -152,6 +155,7 @@ static int file_exists(const char *path) {
 }
 
 static void refresh_hdd_free_space(OcTelemetry *tel) {
+    if (!g_fs_loaded) return;
     u32 block_size = 0;
     u64 free_blocks = 0;
     if (sysFsGetFreeSize("/dev_hdd0/", &block_size, &free_blocks) == 0) {
@@ -223,6 +227,10 @@ void oc_engine_init(OcConfig *cfg, OcTelemetry *tel) {
     memset(tel, 0, sizeof(*tel));
     oc_config_defaults(cfg);
 
+    if (sysModuleLoad(SYSMODULE_FS) == 0) {
+        g_fs_loaded = 1;
+    }
+
     /* Safe non-zero defaults until first deferred poll runs after Frame #1 */
     tel->cell_temp_c     = 48;
     tel->rsx_temp_c      = 50;
@@ -259,7 +267,10 @@ void oc_engine_deferred_probe(OcConfig *cfg, OcTelemetry *tel) {
 }
 
 void oc_engine_shutdown(void) {
-    /* Nothing blocking to tear down */
+    if (g_fs_loaded) {
+        sysModuleUnload(SYSMODULE_FS);
+        g_fs_loaded = 0;
+    }
 }
 
 /* ==================== TELEMETRY POLLING (FAST, NON-BLOCKING) ==================== */

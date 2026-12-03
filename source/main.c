@@ -257,15 +257,15 @@ static void draw_footer(int active_tab) {
 }
 
 static void draw_toast(const Toast *t) {
-    if (t->timer <= 0.0f && t->anim_y <= -45.0f) return;
+    if (t->timer <= 0.0f && t->anim_y >= SCREEN_H + 8.0f) return;
     float tw = ui_measure_text(t->text, 0.52f) + 46.0f;
     if (tw < 220.0f) tw = 220.0f;
     if (tw > 760.0f) tw = 760.0f;
     float tx = (SCREEN_W - tw) * 0.5f;
     float ty = t->anim_y;
 
-    ui_draw_rounded_rect(tx + 2.0f, ty + 4.0f, tw, 34.0f, 17.0f, ui_rgba(0, 0, 0, 140));
-    ui_draw_rounded_rect(tx, ty, tw, 34.0f, 17.0f, ui_rgba(14, 20, 34, 248));
+    ui_draw_rounded_rect(tx + 2.0f, ty + 4.0f, tw, 34.0f, 17.0f, ui_rgba(0, 0, 0, 165));
+    ui_draw_rounded_rect(tx, ty, tw, 34.0f, 17.0f, ui_rgba(12, 18, 32, 250));
     ui_draw_rounded_border(tx, ty, tw, 34.0f, 17.0f, t->accent);
     ui_draw_circle(tx + 17.0f, ty + 17.0f, 4.8f, t->accent, 12);
     ui_draw_text(tx + 30.0f, ty + 10.0f, 0.52f, COL_TEXT_PRI, t->text);
@@ -613,7 +613,7 @@ int main(int argc, char *argv[]) {
 
     Toast toast;
     memset(&toast, 0, sizeof(toast));
-    toast.anim_y = -48.0f;
+    toast.anim_y = SCREEN_H + 16.0f;
     toast_show(&toast, "MelaliProject OC siap! Pilih profil lalu tekan [X].", COL_CYAN);
 
     int active_tab   = 0;
@@ -769,9 +769,9 @@ int main(int argc, char *argv[]) {
 
         if (toast.timer > 0.0f) {
             toast.timer -= dt;
-            toast.anim_y = ui_lerp(toast.anim_y, 12.0f, 0.20f);
+            toast.anim_y = ui_lerp(toast.anim_y, 428.0f, 0.20f);
         } else {
-            toast.anim_y = ui_lerp(toast.anim_y, -48.0f, 0.16f);
+            toast.anim_y = ui_lerp(toast.anim_y, SCREEN_H + 16.0f, 0.16f);
         }
 
         /* ===== RENDER FRAME ===== */
