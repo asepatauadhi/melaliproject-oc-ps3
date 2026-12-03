@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0" />
+<title>MelaliProject — PS3 HEN OC & FPS Stabilizer UI Preview</title>
+<style>
+  :root {
+    --bg: #070a11;
+    --card: rgba(16, 22, 35, 0.92);
+    --card-hi: rgba(24, 33, 52, 0.96);
+    --sub: rgba(11, 15, 25, 0.9);
+    --border: rgba(120, 155, 200, 0.18);
+    --cyan: #00f0ff;
+    --violet: #8b5cf6;
+    --emerald: #10b981;
+    --amber: #f59e0b;
+    --crimson: #ff2e5b;
+    --txt: #f5faff;
+    --sec: #9aaac6;
+    --ter: #667692;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, Roboto, sans-serif; }
+  body {
+    background: radial-gradient(circle at 18% 15%, rgba(0,240,255,0.12), transparent 38%),
+                radial-gradient(circle at 82% 80%, rgba(139,92,246,0.14), transparent 42%),
+                linear-gradient(180deg, #070a11 0%, #0c101a 100%);
+    color: var(--txt);
+    min-height: 100vh;
+    padding: 12px;
+    background-image:
+      linear-gradient(rgba(0,240,255,0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,240,255,0.035) 1px, transparent 1px),
+      radial-gradient(circle at 18% 15%, rgba(0,240,255,0.12), transparent 38%),
+      radial-gradient(circle at 82% 80%, rgba(139,92,246,0.14), transparent 42%);
+    background-size: 40px 40px, 40px 40px, 100% 100%, 100% 100%;
+  }
+  .shell {
+    max-width: 920px;
+    margin: 0 auto;
+    border: 1px solid rgba(0,240,255,0.22);
+    border-radius: 18px;
+    overflow: hidden;
+    background: rgba(8,11,18,0.86);
+    box-shadow: 0 20px 60px rgba(0,0,0,0.65);
+    position: relative;
+  }
+  .header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 16px;
+    background: rgba(10,14,24,0.95);
+    border-bottom: 1.5px solid transparent;
+    border-image: linear-gradient(90deg, var(--cyan), var(--violet)) 1;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .hex {
+    width: 36px; height: 36px; display: grid; place-items: center;
+    background: linear-gradient(135deg, rgba(0,240,255,0.18), rgba(139,92,246,0.22));
+    border: 1.5px solid var(--cyan);
+    clip-path: polygon(50% 0%, 95% 25%, 95% 75%, 50% 100%, 5% 75%, 5% 25%);
+    font-weight: 900; font-size: 16px; color: var(--cyan);
+    text-shadow: 0 0 10px rgba(0,240,255,0.7);
+  }
+  .brand h1 { font-size: 17px; letter-spacing: 0.4px; }
+  .brand small { display: block; font-size: 10px; color: var(--cyan); font-weight: 700; letter-spacing: 0.8px; }
+  .tabs {
+    display: flex; gap: 4px; padding: 3px;
+    background: rgba(16,22,36,0.95);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  .tab-btn {
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--sec);
+    padding: 6px 11px;
+    border-radius: 7px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .tab-btn.active {
+    background: rgba(0,240,255,0.14);
+    border-color: rgba(0,240,255,0.75);
+    color: var(--txt);
+    box-shadow: 0 0 12px rgba(0,240,255,0.2);
+  }
+  .hen-pill {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 11px; font-weight: 700;
+    padding: 5px 10px; border-radius: 999px;
+    background: rgba(16,185,129,0.14);
+    border: 1px solid rgba(16,185,129,0.65);
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--emerald); box-shadow: 0 0 8px var(--emerald); }
+
+  .toast {
+    position: absolute; left: 50%; top: 10px;
+    transform: translate(-50%, -80px);
+    background: rgba(14,20,34,0.97);
+    border: 1px solid var(--cyan);
+    padding: 7px 16px; border-radius: 999px;
+    font-size: 12px; font-weight: 600;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+    transition: transform 0.28s cubic-bezier(.2,.9,.3,1.1);
+    z-index: 20; white-space: nowrap;
+  }
+  .toast.show { transform: translate(-50%, 62px); }
+
+  .content { padding: 14px; }
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  .dash-grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 12px; }
+  @media (max-width: 720px) { .dash-grid { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 13px;
+    position: relative;
+    overflow: hidden;
+  }
+  .card::before {
+    content: ""; position: absolute; top: 0; left: 16px; right: 16px; height: 1.5px;
+    background: linear-gradient(90deg, var(--cyan), rgba(139,92,246,0.35));
+  }
+  .card-hdr { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .card-hdr h2 { font-size: 12px; letter-spacing: 0.8px; color: var(--cyan); }
+  .card-hdr span { font-size: 10px; color: var(--ter); }
+
+  .gauges { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+  .gauge-box svg { width: 100%; max-width: 120px; height: auto; }
+  .gauge-lbl { font-size: 10px; font-weight: 700; color: var(--sec); margin-top: -6px; letter-spacing: 0.6px; }
+
+  .score-row { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; margin-bottom: 6px; }
+  .bar-bg { height: 10px; background: #182032; border-radius: 99px; overflow: hidden; border: 1px solid rgba(255,255,255,0.08); }
+  .bar-fill { height: 100%; background: linear-gradient(90deg, var(--cyan), var(--emerald)); border-radius: 99px; transition: width 0.35s; }
+
+  .mini-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+  .mini {
+    background: var(--sub); border: 1px solid var(--border);
+    border-radius: 10px; padding: 8px;
+  }
+  .mini small { font-size: 9px; color: var(--ter); display: block; }
+  .mini strong { font-size: 13px; display: block; margin: 2px 0; }
+  .mini em { font-size: 10px; font-style: normal; color: var(--sec); }
+
+  .profiles { display: flex; flex-direction: column; gap: 8px; }
+  .prof {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 10px 12px; cursor: pointer;
+    transition: all 0.2s; position: relative;
+  }
+  .prof:hover { background: var(--card-hi); transform: translateY(-1px); }
+  .prof.active { border-color: var(--cyan); background: var(--card-hi); box-shadow: inset 3px 0 0 var(--cyan); }
+  .prof-top { display: flex; justify-content: space-between; align-items: center; }
+  .prof-top strong { font-size: 13px; }
+  .tag { font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 99px; border: 1px solid; }
+  .prof p { font-size: 11px; color: var(--sec); margin-top: 4px; }
+  .prof .act-lbl { font-size: 10px; font-weight: 700; color: var(--emerald); margin-top: 5px; display: block; }
+
+  .tuner-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    background: var(--sub); border: 1px solid var(--border);
+    border-radius: 10px; padding: 10px 12px; margin-bottom: 8px;
+  }
+  .tuner-row label { font-size: 12px; font-weight: 600; }
+  .tuner-ctrl { display: flex; align-items: center; gap: 10px; }
+  input[type=range] { accent-color: var(--cyan); width: 150px; }
+  .btn-cta {
+    width: 100%; border: none; border-radius: 10px; padding: 11px;
+    background: linear-gradient(90deg, var(--cyan), var(--violet));
+    color: #070b14; font-weight: 800; font-size: 12px; letter-spacing: 0.6px;
+    cursor: pointer; margin-top: 4px;
+  }
+  .btn-sec {
+    border: 1px solid var(--emerald); background: rgba(16,185,129,0.16);
+    color: var(--txt); padding: 8px 12px; border-radius: 9px; font-size: 11px; font-weight: 700; cursor: pointer;
+  }
+  canvas { width: 100%; height: 175px; background: var(--sub); border: 1px solid var(--border); border-radius: 10px; display: block; }
+
+  .guide-steps { display: grid; grid-template-columns: repeat(4,1fr); gap: 6px; margin-bottom: 10px; }
+  .g-btn {
+    background: var(--sub); border: 1px solid var(--border); color: var(--sec);
+    padding: 7px 6px; border-radius: 8px; font-size: 11px; font-weight: 700; cursor: pointer;
+  }
+  .g-btn.active { border-color: var(--cyan); color: var(--txt); background: rgba(0,240,255,0.14); }
+
+  .footer {
+    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px;
+    padding: 9px 14px; background: rgba(9,13,22,0.95);
+    border-top: 1px solid rgba(255,255,255,0.08);
+    font-size: 11px; color: var(--sec);
+  }
+  .quick-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+  .qbtn {
+    background: rgba(255,255,255,0.06); border: 1px solid var(--border);
+    color: var(--txt); padding: 4px 9px; border-radius: 6px; font-size: 10px; font-weight: 700; cursor: pointer;
+  }
+  .qbtn:hover { border-color: var(--cyan); }
+</style>
+</head>
+<body>
+<div class="shell">
+  <div id="toast" class="toast">MelaliProject OC siap!</div>
+
+  <div class="header">
+    <div class="brand">
+      <div class="hex">M</div>
+      <div>
+        <h1>MelaliProject</h1>
+        <small>PS3 HEN OVERCLOCK &amp; FPS STABILIZER</small>
+      </div>
+    </div>
+    <div class="tabs">
+      <button class="tab-btn active" onclick="setTab(0)">DASHBOARD</button>
+      <button class="tab-btn" onclick="setTab(1)">TUNER</button>
+      <button class="tab-btn" onclick="setTab(2)">MONITOR</button>
+      <button class="tab-btn" onclick="setTab(3)">HEN GUIDE</button>
+    </div>
+    <div class="hen-pill"><span class="dot"></span>PS3 HEN</div>
+  </div>
+
+  <div class="content">
+    <!-- TAB 0: DASHBOARD -->
+    <div id="tab-0" class="panel active">
+      <div class="dash-grid">
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <div class="card">
+            <div class="card-hdr">
+              <h2>LIVE HARDWARE TELEMETRY</h2>
+              <span>LV2 SYSCALL 383 / 409</span>
+            </div>
+            <div class="gauges">
+              <div class="gauge-box">
+                <svg viewBox="0 0 120 110">
+                  <path d="M22 92 A46 46 0 1 1 98 92" fill="none" stroke="#202a3e" stroke-width="9" stroke-linecap="round"/>
+                  <path id="arc-cell" d="M22 92 A46 46 0 1 1 98 92" fill="none" stroke="#00f0ff" stroke-width="9" stroke-linecap="round" stroke-dasharray="216" stroke-dashoffset="100"/>
+                  <text id="val-cell" x="60" y="61" text-anchor="middle" fill="#fff" font-size="22" font-weight="800">55</text>
+                  <text x="60" y="76" text-anchor="middle" fill="#00f0ff" font-size="9" font-weight="700">DEG C</text>
+                </svg>
+                <div class="gauge-lbl">CELL CPU</div>
+              </div>
+              <div class="gauge-box">
+                <svg viewBox="0 0 120 110">
+                  <path d="M22 92 A46 46 0 1 1 98 92" fill="none" stroke="#202a3e" stroke-width="9" stroke-linecap="round"/>
+                  <path id="arc-rsx" d="M22 92 A46 46 0 1 1 98 92" fill="none" stroke="#8b5cf6" stroke-width="9" stroke-linecap="round" stroke-dasharray="216" stroke-dashoffset="95"/>
+                  <text id="val-rsx" x="60" y="61" text-anchor="middle" fill="#fff" font-size="22" font-weight="800">57</text>
+                  <text x="60" y="76" text-anchor="middle" fill="#8b5cf6" font-size="9" font-weight="700">DEG C</text>
+                </svg>
+                <div class="gauge-lbl">RSX GPU</div>
+              </div>
+              <div class="gauge-box">
+                <svg viewBox="0 0 120 110">
+                  <path d="M22 92 A46 46 0 1 1 98 92" fill="none" stroke="#202a3e" stroke-width="9" stroke-linecap="round"/>
+                  <path id="arc-fan" d="M22 92 A46 46 0 1 1 98 92" fill="none" stroke="#10b981" stroke-width="9" stroke-linecap="round" stroke-dasharray="216" stroke-dashoffset="105"/>
+                  <text id="val-fan" x="60" y="61" text-anchor="middle" fill="#fff" font-size="22" font-weight="800">52</text>
+                  <text x="60" y="76" text-anchor="middle" fill="#10b981" font-size="9" font-weight="700">% DUTY</text>
+                </svg>
+                <div class="gauge-lbl">COOLING FAN</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="score-row">
+              <span>STABILITY &amp; ANTI-THROTTLE INDEX</span>
+              <span id="score-txt" style="color:var(--emerald)">96% S+ ZERO-DROP</span>
+            </div>
+            <div class="bar-bg"><div id="score-bar" class="bar-fill" style="width:96%"></div></div>
+            <div class="mini-grid">
+              <div class="mini">
+                <small>PS3 USER RAM</small>
+                <strong>64 / 213 MB</strong>
+                <em id="ram-mode" style="color:var(--emerald)">MIN-RAM: ON</em>
+              </div>
+              <div class="mini">
+                <small>HDD0 FREE</small>
+                <strong style="color:var(--cyan)">184.6 GB</strong>
+                <em id="purge-cnt">Purged: 0 files</em>
+              </div>
+              <div class="mini">
+                <small>WEBMAN SYNC</small>
+                <strong style="color:var(--emerald)">ONLINE</strong>
+                <em id="fps-st">FPS HUD: READY</em>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="profiles" id="profile-list"></div>
+      </div>
+    </div>
+
+    <!-- TAB 1: TUNER -->
+    <div id="tab-1" class="panel">
+      <div class="card">
+        <div class="card-hdr">
+          <h2>CUSTOM FAN &amp; ANTI-DROP ENGINE TUNER</h2>
+          <span>SIMULASI LIVE PREVIEW</span>
+        </div>
+        <div class="tuner-row">
+          <label>1. Manual Fan Lock Speed (Safe 25% - 85%)</label>
+          <div class="tuner-ctrl">
+            <input id="sl-fan" type="range" min="25" max="85" value="52" oninput="updTuner()" />
+            <strong id="lbl-fan" style="color:var(--cyan);min-width:36px">52%</strong>
+          </div>
+        </div>
+        <div class="tuner-row">
+          <label>2. Target Suhu Dynamic (webMAN Auto 50C - 72C)</label>
+          <div class="tuner-ctrl">
+            <input id="sl-tmp" type="range" min="50" max="72" value="58" oninput="updTuner()" />
+            <strong id="lbl-tmp" style="color:var(--emerald);min-width:40px">58 C</strong>
+          </div>
+        </div>
+        <div class="tuner-row">
+          <label>3. webMAN Minimal RAM Mode (Hemat Memori untuk GTA V / TLOU)</label>
+          <input id="sw-ram" type="checkbox" checked onchange="updTuner()" />
+        </div>
+        <div class="tuner-row">
+          <label>4. Aktifkan VSH In-Game FPS &amp; Temp Overlay</label>
+          <input id="sw-fps" type="checkbox" checked onchange="updTuner()" />
+        </div>
+        <div class="tuner-row">
+          <label>5. Auto Bersihkan HDD Cache setiap Apply Profil</label>
+          <input id="sw-cln" type="checkbox" checked onchange="updTuner()" />
+        </div>
+        <button class="btn-cta" onclick="applyCustom()">[X] TERAPKAN &amp; SIMPAN KONFIGURASI CUSTOM</button>
+      </div>
+    </div>
+
+    <!-- TAB 2: MONITOR -->
+    <div id="tab-2" class="panel">
+      <div class="card" style="margin-bottom:12px;">
+        <div class="card-hdr">
+          <h2>LIVE THERMAL WAVEFORM TELEMETRY</h2>
+          <span id="wave-leg" style="color:var(--cyan)">CELL 55C | RSX 57C | FAN 52%</span>
+        </div>
+        <canvas id="wave" width="820" height="175"></canvas>
+      </div>
+      <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <div>
+          <strong style="color:var(--emerald);font-size:13px;">HDD STUTTER &amp; CACHE PURGE (100% AMAN)</strong>
+          <p style="font-size:11px;color:var(--sec);margin-top:3px;">Target: /tmp/explore/cache, /tmp/wmtmp, /tmp/np, /vsh/task</p>
+        </div>
+        <button class="btn-sec" onclick="cleanCache()">[X] BERSIHKAN CACHE HDD SEKARANG</button>
+      </div>
+    </div>
+
+    <!-- TAB 3: HEN GUIDE -->
+    <div id="tab-3" class="panel">
+      <div class="guide-steps" id="guide-btns"></div>
+      <div class="card" id="guide-body"></div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <span>MLOC00001 • Dark Titanium Cyber Telemetry • 60 FPS tiny3d</span>
+    <div class="quick-btns">
+      <button class="qbtn" onclick="cleanCache()">[□] Clean Cache</button>
+      <button class="qbtn" onclick="toggleFps()">[△] Toggle FPS HUD</button>
+      <button class="qbtn" onclick="applyProfile(0)">[○] Reset SYSCON</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const presets = [
+  { name:"SILENT ECO", tag:"SYSCON / 68C", color:"#10b981", fan:30, target:68, minRam:false, desc:"Fan senyap standar PS3 untuk XMB & game ringan." },
+  { name:"BALANCED BOOST", tag:"42% LOCK / 62C", color:"#00f0ff", fan:42, target:62, minRam:false, desc:"Pendinginan stabil & sweep cache aman untuk sesi panjang." },
+  { name:"TURBO FPS LOCK", tag:"52% LOCK / 58C", color:"#8b5cf6", fan:52, target:58, minRam:true, desc:"Anti-throttle + webMAN Min RAM + Cache Purge (Rekomendasi)." },
+  { name:"EXTREME ZERO-DROP", tag:"65% MAX / 54C", color:"#ff2e5b", fan:65, target:54, minRam:true, desc:"Headroom termal maksimal untuk GTA V, TLOU & RDR tanpa drop." }
+];
+const guides = [
+  { t:"1. Konsep HEN", h:"Cara Kerja FPS Stabilizer di PS3 HEN", p:"Di PS3 HEN (HFW), hypervisor LV1 terkunci sehingga clock RSX MHz tidak bisa diubah live oleh PKG. Penyebab utama FPS drop di HEN adalah Thermal Throttling, RAM penuh, dan HDD cache menumpuk. MelaliProject mengunci headroom suhu + bersihkan cache + sync webMAN!" },
+  { t:"2. Profil Fan", h:"Memilih Profil Fan Terbaik", p:"PS3 Super Slim (4xxx): BALANCED (42%) atau TURBO (52%). PS3 Slim (25xx/30xx): TURBO (52%) atau EXTREME (65%) saat main GTA V, TLOU & RDR. LV2 Syscall 389 langsung bekerja walau tanpa webMAN." },
+  { t:"3. webMAN Sync", h:"Integrasi Otomatis webMAN MOD", p:"MelaliProject otomatis mengirim perintah lokal ke 127.0.0.1 agar Fan Curve & Minimal RAM tetap aktif di dalam game, plus tombol cepat [SEGITIGA] untuk toggle In-Game FPS Overlay." },
+  { t:"4. Checklist", h:"Checklist Anti-Drop Sebelum Bermain", p:"1) Enable HEN -> 2) Buka MelaliProject & aktifkan TURBO FPS LOCK -> 3) Tunggu suhu turun di bawah 58C -> 4) Bersihkan HDD Cache seminggu sekali -> 5) Mainkan game favoritmu tanpa drop!" }
+];
+
+let activeProfile = 2, fan = 52, cell = 56, rsx = 58, purged = 0, fpsHud = true, minRam = true;
+const histC = [], histR = [], histF = [];
+for (let i = 0; i < 48; i++) { histC.push(56); histR.push(58); histF.push(52); }
+
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(window._tt);
+  window._tt = setTimeout(() => el.classList.remove("show"), 2600);
+}
+
+function setTab(idx) {
+  document.querySelectorAll(".tab-btn").forEach((b, i) => b.classList.toggle("active", i === idx));
+  document.querySelectorAll(".panel").forEach((p, i) => p.classList.toggle("active", i === idx));
+}
+
+function renderProfiles() {
+  const el = document.getElementById("profile-list");
+  el.innerHTML = presets.map((p, i) => `
+    <div class="prof ${i === activeProfile ? 'active' : ''}" onclick="applyProfile(${i})">
+      <div class="prof-top">
+        <strong>${p.name}</strong>
+        <span class="tag" style="color:${p.color};border-color:${p.color};background:${p.color}22">${p.tag}</span>
+      </div>
+      <p>${p.desc}</p>
+      ${i === activeProfile ? '<span class="act-lbl">● ACTIVE PROFILE</span>' : ''}
+    </div>
+  `).join("");
+}
+
+function applyProfile(i) {
+  activeProfile = i;
+  fan = presets[i].fan;
+  minRam = presets[i].minRam;
+  document.getElementById("sl-fan").value = fan;
+  document.getElementById("sw-ram").checked = minRam;
+  updTuner();
+  renderProfiles();
+  showToast(`[${presets[i].name}] Fan ${fan}% Lock + webMAN Sync Aktif!`);
+}
+
+function updTuner() {
+  const fv = +document.getElementById("sl-fan").value;
+  const tv = +document.getElementById("sl-tmp").value;
+  document.getElementById("lbl-fan").textContent = fv + "%";
+  document.getElementById("lbl-tmp").textContent = tv + " C";
+  minRam = document.getElementById("sw-ram").checked;
+  fpsHud = document.getElementById("sw-fps").checked;
+  document.getElementById("ram-mode").textContent = minRam ? "MIN-RAM: ON" : "RAM: STANDARD";
+  document.getElementById("fps-st").textContent = fpsHud ? "FPS HUD: READY" : "FPS HUD: OFF";
+}
+
+function applyCustom() {
+  fan = +document.getElementById("sl-fan").value;
+  activeProfile = -1;
+  renderProfiles();
+  showToast(`Custom Profile diterapkan: Fan ${fan}% + Config tersimpan!`);
+}
+
+function cleanCache() {
+  const add = 18 + Math.floor(Math.random() * 24);
+  purged += add;
+  document.getElementById("purge-cnt").textContent = `Purged: ${purged} files`;
+  showToast(`Cache bersih: ${add} file sampah HDD dihapus (${(add*0.42).toFixed(1)} MB bebas)!`);
+}
+
+function toggleFps() {
+  fpsHud = !fpsHud;
+  document.getElementById("sw-fps").checked = fpsHud;
+  document.getElementById("fps-st").textContent = fpsHud ? "FPS HUD: READY" : "FPS HUD: OFF";
+  showToast(`webMAN VSH FPS Overlay: ${fpsHud ? "ON" : "OFF"}`);
+}
+
+function setGuide(i) {
+  document.getElementById("guide-btns").innerHTML = guides.map((g, idx) =>
+    `<button class="g-btn ${idx===i?'active':''}" onclick="setGuide(${idx})">${g.t}</button>`
+  ).join("");
+  document.getElementById("guide-body").innerHTML =
+    `<h2 style="color:var(--cyan);font-size:15px;margin-bottom:8px;">${guides[i].h}</h2><p style="font-size:13px;line-height:1.65;color:#dce6f8;">${guides[i].p}</p>`;
+}
+
+function tick() {
+  const targetCell = Math.max(44, 71 - fan * 0.30);
+  const targetRsx  = targetCell + 2.2;
+  cell += (targetCell - cell) * 0.12 + (Math.random() - 0.5) * 0.45;
+  rsx  += (targetRsx  - rsx)  * 0.12 + (Math.random() - 0.5) * 0.45;
+
+  const cInt = Math.round(cell), rInt = Math.round(rsx);
+  document.getElementById("val-cell").textContent = cInt;
+  document.getElementById("val-rsx").textContent  = rInt;
+  document.getElementById("val-fan").textContent  = fan;
+
+  const setArc = (id, frac) => {
+    const f = Math.max(0.05, Math.min(1, frac));
+    document.getElementById(id).setAttribute("stroke-dashoffset", (216 * (1 - f)).toFixed(1));
+  };
+  setArc("arc-cell", (cell - 30) / 55);
+  setArc("arc-rsx",  (rsx - 30) / 55);
+  setArc("arc-fan",  fan / 100);
+
+  const maxT = Math.max(cInt, rInt);
+  let score = 100 - Math.max(0, maxT - 56) * 2 + (fan >= 42 ? 6 : 0) + (minRam ? 3 : 0);
+  score = Math.max(40, Math.min(100, score));
+  document.getElementById("score-txt").textContent = `${score}% ${score>=92?'S+ ZERO-DROP':score>=80?'A STABIL':'B HANGAT'}`;
+  document.getElementById("score-bar").style.width = score + "%";
+
+  histC.push(cell); histC.shift();
+  histR.push(rsx);  histR.shift();
+  histF.push(fan);  histF.shift();
+  document.getElementById("wave-leg").textContent = `CELL ${cInt}C | RSX ${rInt}C | FAN ${fan}%`;
+
+  const cv = document.getElementById("wave");
+  const ctx = cv.getContext("2d");
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const drawLine = (arr, minV, maxV, col) => {
+    ctx.beginPath();
+    arr.forEach((v, idx) => {
+      const x = (idx / (arr.length - 1)) * cv.width;
+      const y = cv.height - ((v - minV) / (maxV - minV)) * (cv.height - 16) - 8;
+      idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    });
+    ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.stroke();
+  };
+  // 70C warning line
+  const y70 = cv.height - ((70 - 30) / 60) * (cv.height - 16) - 8;
+  ctx.strokeStyle = "rgba(255,46,91,0.45)"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, y70); ctx.lineTo(cv.width, y70); ctx.stroke();
+
+  drawLine(histF, 0, 100, "rgba(16,185,129,0.6)");
+  drawLine(histR, 30, 90, "#8b5cf6");
+  drawLine(histC, 30, 90, "#00f0ff");
+}
+
+renderProfiles();
+setGuide(0);
+setInterval(tick, 450);
+</script>
+</body>
+</html>
