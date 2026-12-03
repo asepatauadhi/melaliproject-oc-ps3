@@ -81,6 +81,7 @@ typedef struct {
 extern const OcPresetInfo g_oc_presets[4];
 
 void oc_engine_init(OcConfig *cfg, OcTelemetry *tel);
+void oc_engine_deferred_probe(OcConfig *cfg, OcTelemetry *tel);
 void oc_engine_shutdown(void);
 
 void oc_config_defaults(OcConfig *cfg);

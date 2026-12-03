@@ -620,6 +620,8 @@ int main(int argc, char *argv[]) {
     int sel_profile  = (cfg.active_profile >= 0 && cfg.active_profile < 4) ? cfg.active_profile : OC_PROFILE_TURBO;
     int tuner_row    = 0;
     int guide_step   = 0;
+    int frame_count  = 0;
+    int probe_done   = 0;
 
     float time_s     = 0.0f;
     float poll_accum = 0.0f;
@@ -649,13 +651,23 @@ int main(int argc, char *argv[]) {
         time_s     += dt;
         poll_accum += dt;
         sec_accum  += dt;
+        frame_count++;
+
+        /* Defer initial disk/sensor probe until UI is already live on screen */
+        if (!probe_done && frame_count >= 5) {
+            probe_done = 1;
+            oc_engine_deferred_probe(&cfg, &tel);
+            if (cfg.active_profile >= 0 && cfg.active_profile < 4) {
+                sel_profile = cfg.active_profile;
+            }
+        }
 
         if (sec_accum >= 1.0f) {
             sec_accum -= 1.0f;
             tel.uptime_sec++;
         }
 
-        if (poll_accum >= 0.75f) {
+        if (probe_done && poll_accum >= 1.0f) {
             poll_accum = 0.0f;
             oc_telemetry_poll(&tel, &cfg);
         }

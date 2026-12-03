@@ -21,7 +21,7 @@ SOURCES		:=	source
 INCLUDES	:=	include
 PKGFILES	:=	pkgfiles
 
-LIBS		:=	-ltiny3d -lsimdmath -lgcm_sys -lio -lsysutil -lrt -llv2 -lsysmodule -lsysfs -lnet -lm
+LIBS		:=	-ltiny3d -lsimdmath -lgcm_sys -lio -lsysutil -lrt -llv2 -lsysmodule -lsysfs -lm
 
 CFLAGS		=	-O2 -Wall -Wextra -mcpu=cell -std=gnu99 $(MACHDEP) $(INCLUDE)
 CXXFLAGS	=	$(CFLAGS)
