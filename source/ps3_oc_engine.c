@@ -49,7 +49,7 @@ const OcPresetInfo g_oc_presets[4] = {
     {
         "EXTREME ZERO-DROP",
         "65% MAX / 54C",
-        "Headroom termal maksimal untuk GTA V, TLOU & RDR tanpa drop.",
+        "Pendinginan maksimal untuk GTA V, TLOU & RDR.",
         FAN_MODE_MANUAL, 65, 54, 1, 1
     }
 };
@@ -484,10 +484,14 @@ int oc_apply_profile(int profile_id, OcConfig *cfg, OcTelemetry *tel, char *out_
 }
 
 int oc_restore_syscon(OcConfig *cfg, OcTelemetry *tel, char *out_msg, int msg_len) {
-    cfg->active_profile = OC_PROFILE_SILENT;
-    cfg->fan_mode       = FAN_MODE_SYSCON;
+    int saved_buzz = cfg->buzzer_feedback;
+    cfg->active_profile  = OC_PROFILE_SILENT;
+    cfg->fan_mode        = FAN_MODE_SYSCON;
+    cfg->buzzer_feedback = 0;
     int rc = oc_apply_custom(cfg, tel, out_msg, msg_len);
-    if (cfg->buzzer_feedback) oc_ring_buzzer(2);
+    cfg->buzzer_feedback = saved_buzz;
+    oc_config_save(cfg);
+    if (saved_buzz) oc_ring_buzzer(2);
     return rc;
 }
 

@@ -67,20 +67,33 @@ static void pad_poll(PadState *ps) {
     padData pdata;
     u32 mask = 0;
 
+    memset(&pinfo, 0, sizeof(pinfo));
     ioPadGetInfo(&pinfo);
     for (int i = 0; i < MAX_PADS; i++) {
         if (pinfo.status[i]) {
-            ioPadGetData(i, &pdata);
-            if (pdata.BTN_UP || pdata.ANA_L_V < 64)    mask |= BTN_F_UP;
-            if (pdata.BTN_DOWN || pdata.ANA_L_V > 192) mask |= BTN_F_DOWN;
-            if (pdata.BTN_LEFT || pdata.ANA_L_H < 64)  mask |= BTN_F_LEFT;
-            if (pdata.BTN_RIGHT || pdata.ANA_L_H > 192) mask |= BTN_F_RIGHT;
-            if (pdata.BTN_CROSS)    mask |= BTN_F_CROSS;
-            if (pdata.BTN_CIRCLE)   mask |= BTN_F_CIRCLE;
-            if (pdata.BTN_SQUARE)   mask |= BTN_F_SQUARE;
-            if (pdata.BTN_TRIANGLE) mask |= BTN_F_TRIANGLE;
-            if (pdata.BTN_L1)       mask |= BTN_F_L1;
-            if (pdata.BTN_R1)       mask |= BTN_F_R1;
+            memset(&pdata, 0, sizeof(pdata));
+            if (ioPadGetData(i, &pdata) == 0) {
+                if (pdata.len == 0) {
+                    mask = ps->curr;
+                } else {
+                    if (pdata.BTN_UP)       mask |= BTN_F_UP;
+                    if (pdata.BTN_DOWN)     mask |= BTN_F_DOWN;
+                    if (pdata.BTN_LEFT)     mask |= BTN_F_LEFT;
+                    if (pdata.BTN_RIGHT)    mask |= BTN_F_RIGHT;
+                    if (pdata.len >= 8) {
+                        if (pdata.ANA_L_V > 0 && pdata.ANA_L_V < 48) mask |= BTN_F_UP;
+                        if (pdata.ANA_L_V > 208)                     mask |= BTN_F_DOWN;
+                        if (pdata.ANA_L_H > 0 && pdata.ANA_L_H < 48) mask |= BTN_F_LEFT;
+                        if (pdata.ANA_L_H > 208)                     mask |= BTN_F_RIGHT;
+                    }
+                    if (pdata.BTN_CROSS)    mask |= BTN_F_CROSS;
+                    if (pdata.BTN_CIRCLE)   mask |= BTN_F_CIRCLE;
+                    if (pdata.BTN_SQUARE)   mask |= BTN_F_SQUARE;
+                    if (pdata.BTN_TRIANGLE) mask |= BTN_F_TRIANGLE;
+                    if (pdata.BTN_L1)       mask |= BTN_F_L1;
+                    if (pdata.BTN_R1)       mask |= BTN_F_R1;
+                }
+            }
             break;
         }
     }
@@ -404,48 +417,48 @@ static void draw_tab_tuner(const OcConfig *cfg, int sel_row, const float sw_anim
     ui_draw_text(42.0f, 82.0f, 0.60f, COL_TEXT_PRI, "CUSTOM FAN & ANTI-DROP ENGINE TUNER");
     ui_draw_text_right(806.0f, 85.0f, 0.44f, COL_CYAN, "Gunakan [KIRI/KANAN] untuk ubah, [X] Terapkan");
 
-    float ry = 114.0f;
-    float rh = 38.0f;
+    float ry = 112.0f;
+    float rh = 35.0f;
     float rw = 768.0f;
 
     /* Row 0: Fan Mode */
     int f0 = (sel_row == 0);
     ui_draw_rounded_rect(40.0f, ry, rw, rh, 9.0f, f0 ? COL_CARD_HI : COL_CARD_SUB);
     ui_draw_rounded_border(40.0f, ry, rw, rh, 9.0f, f0 ? COL_CYAN : COL_BORDER);
-    ui_draw_text(54.0f, ry + 11.0f, 0.52f, COL_TEXT_PRI, "1. Mode Kontrol Fan");
+    ui_draw_text(54.0f, ry + 10.0f, 0.50f, COL_TEXT_PRI, "1. Mode Kontrol Fan");
     char mode_v[64];
     snprintf(mode_v, sizeof(mode_v), "<  %s  >", fan_mode_name(cfg->fan_mode));
-    ui_draw_text_right(792.0f, ry + 11.0f, 0.52f, COL_CYAN, mode_v);
-    ry += 44.0f;
+    ui_draw_text_right(792.0f, ry + 10.0f, 0.50f, COL_CYAN, mode_v);
+    ry += 41.0f;
 
     /* Row 1: Manual Fan % Slider */
     int f1 = (sel_row == 1);
     ui_draw_rounded_rect(40.0f, ry, rw, rh, 9.0f, f1 ? COL_CARD_HI : COL_CARD_SUB);
     ui_draw_rounded_border(40.0f, ry, rw, rh, 9.0f, f1 ? COL_CYAN : COL_BORDER);
-    ui_draw_text(54.0f, ry + 11.0f, 0.52f, COL_TEXT_PRI, "2. Manual Fan Lock Speed (Safe 25% - 85%)");
-    ui_draw_slider(455.0f, ry + 8.0f, 265.0f, 22.0f, (float)(cfg->manual_fan_pct - 25) / 60.0f, COL_CYAN, COL_VIOLET, f1);
+    ui_draw_text(54.0f, ry + 10.0f, 0.50f, COL_TEXT_PRI, "2. Manual Fan Lock Speed (Safe 25% - 85%)");
+    ui_draw_slider(455.0f, ry + 7.0f, 265.0f, 21.0f, (float)(cfg->manual_fan_pct - 25) / 60.0f, COL_CYAN, COL_VIOLET, f1);
     char fan_v[24];
     snprintf(fan_v, sizeof(fan_v), "%d%%", cfg->manual_fan_pct);
-    ui_draw_text_right(792.0f, ry + 11.0f, 0.54f, COL_TEXT_PRI, fan_v);
-    ry += 44.0f;
+    ui_draw_text_right(792.0f, ry + 10.0f, 0.52f, COL_TEXT_PRI, fan_v);
+    ry += 41.0f;
 
     /* Row 2: Target Temp Slider */
     int f2 = (sel_row == 2);
     ui_draw_rounded_rect(40.0f, ry, rw, rh, 9.0f, f2 ? COL_CARD_HI : COL_CARD_SUB);
     ui_draw_rounded_border(40.0f, ry, rw, rh, 9.0f, f2 ? COL_CYAN : COL_BORDER);
-    ui_draw_text(54.0f, ry + 11.0f, 0.52f, COL_TEXT_PRI, "3. Target Suhu Dynamic (webMAN Auto 50C - 72C)");
-    ui_draw_slider(455.0f, ry + 8.0f, 265.0f, 22.0f, (float)(cfg->target_temp_c - 50) / 22.0f, COL_EMERALD, COL_AMBER, f2);
+    ui_draw_text(54.0f, ry + 10.0f, 0.50f, COL_TEXT_PRI, "3. Target Suhu Dynamic (50C - 72C)");
+    ui_draw_slider(455.0f, ry + 7.0f, 265.0f, 21.0f, (float)(cfg->target_temp_c - 50) / 22.0f, COL_EMERALD, COL_AMBER, f2);
     char tmp_v[24];
     snprintf(tmp_v, sizeof(tmp_v), "%d C", cfg->target_temp_c);
-    ui_draw_text_right(792.0f, ry + 11.0f, 0.54f, COL_TEXT_PRI, tmp_v);
-    ry += 44.0f;
+    ui_draw_text_right(792.0f, ry + 10.0f, 0.52f, COL_TEXT_PRI, tmp_v);
+    ry += 41.0f;
 
     /* Rows 3..6: 4 Toggle Switches */
     static const char *k_sw_labels[4] = {
-        "4. webMAN Minimal RAM Mode (Hemat Memori untuk GTA V / TLOU)",
-        "5. Aktifkan VSH In-Game FPS & Temp Overlay",
-        "6. Auto Bersihkan HDD Cache setiap kali Apply Profil",
-        "7. Suara Beep Hardware PS3 (Syscall 392 Feedback)"
+        "4. Mode Hemat RAM (Optimal untuk GTA V / TLOU)",
+        "5. Tanda VSH In-Game FPS & Temp Overlay",
+        "6. Auto Bersihkan HDD Cache setiap Apply Profil",
+        "7. Suara Beep Hardware PS3 (Syscall 392)"
     };
     static const u32 k_sw_cols[4] = {
         0x00F0FFFFu, 0x8B5CF6FFu, 0x10B981FFu, 0xF59E0BFFu
@@ -455,19 +468,19 @@ static void draw_tab_tuner(const OcConfig *cfg, int sel_row, const float sw_anim
         int focused = (sel_row == 3 + i);
         ui_draw_rounded_rect(40.0f, ry, rw, rh, 9.0f, focused ? COL_CARD_HI : COL_CARD_SUB);
         ui_draw_rounded_border(40.0f, ry, rw, rh, 9.0f, focused ? k_sw_cols[i] : COL_BORDER);
-        ui_draw_text(54.0f, ry + 11.0f, 0.50f, COL_TEXT_PRI, k_sw_labels[i]);
-        ui_draw_switch(742.0f, ry + 7.0f, 48.0f, 24.0f, sw_anim[i], k_sw_cols[i]);
-        ry += 43.0f;
+        ui_draw_text(54.0f, ry + 10.0f, 0.49f, COL_TEXT_PRI, k_sw_labels[i]);
+        ui_draw_switch(742.0f, ry + 6.0f, 48.0f, 23.0f, sw_anim[i], k_sw_cols[i]);
+        ry += 40.0f;
     }
 
     /* Row 7: Big Glowing Apply CTA */
     int f_apply = (sel_row == 7);
     u32 btn_l = f_apply ? COL_CYAN : ui_rgba(0, 170, 200, 185);
     u32 btn_r = f_apply ? COL_VIOLET : ui_rgba(95, 65, 190, 185);
-    ui_draw_rounded_rect(40.0f, ry + 4.0f, rw, 36.0f, 11.0f, btn_l);
-    ui_draw_rect_grad_h(48.0f, ry + 4.0f, rw - 16.0f, 36.0f, btn_l, btn_r);
-    ui_draw_rounded_border(40.0f, ry + 4.0f, rw, 36.0f, 11.0f, f_apply ? COL_TEXT_PRI : ui_rgba(255, 255, 255, 70));
-    ui_draw_text_centered(424.0f, ry + 14.0f, 0.56f, ui_rgba(8, 12, 22, 255),
+    ui_draw_rounded_rect(40.0f, ry + 6.0f, rw, 35.0f, 11.0f, btn_l);
+    ui_draw_rect_grad_h(48.0f, ry + 6.0f, rw - 16.0f, 35.0f, btn_l, btn_r);
+    ui_draw_rounded_border(40.0f, ry + 6.0f, rw, 35.0f, 11.0f, f_apply ? COL_TEXT_PRI : ui_rgba(255, 255, 255, 70));
+    ui_draw_text_centered(424.0f, ry + 15.0f, 0.54f, ui_rgba(8, 12, 22, 255),
                           "[X]  TERAPKAN & SIMPAN KONFIGURASI CUSTOM");
 }
 
@@ -541,10 +554,10 @@ static void draw_tab_monitor(const OcTelemetry *tel, float clean_anim) {
     int max_t = (tel->cell_temp_c > tel->rsx_temp_c) ? tel->cell_temp_c : tel->rsx_temp_c;
     int delta = 70 - max_t;
     char d1[64], d2[64], d3[64], d4[64];
-    snprintf(d1, sizeof(d1), "Headroom di bawah 70C : %+d C (%s)", delta, (delta >= 8) ? "OPTIMAL" : "PERLU FAN LEBIH TINGGI");
-    snprintf(d2, sizeof(d2), "Status LV2 Fan Policy : %s (0x%02X)", (tel->fan_mode_raw == 2) ? "MANUAL LOCK" : "SYSCON", tel->fan_duty_raw);
-    snprintf(d3, sizeof(d3), "Durasi Sesi Monitor   : %02d:%02d menit", tel->uptime_sec / 60, tel->uptime_sec % 60);
-    snprintf(d4, sizeof(d4), "Firmware Environment  : PS3 HEN (LV2 Active / LV1 Locked)");
+    snprintf(d1, sizeof(d1), "Headroom < 70C : %+d C (%s)", delta, (delta >= 8) ? "OPTIMAL" : "NAIKKAN FAN");
+    snprintf(d2, sizeof(d2), "LV2 Fan Policy : %s (0x%02X)", (tel->fan_mode_raw == 2) ? "MANUAL LOCK" : "SYSCON", tel->fan_duty_raw);
+    snprintf(d3, sizeof(d3), "Durasi Monitor : %02d:%02d menit", tel->uptime_sec / 60, tel->uptime_sec % 60);
+    snprintf(d4, sizeof(d4), "Environment    : PS3 HEN (LV2 Active)");
 
     ui_draw_text(462.0f, 350.0f, 0.44f, (delta >= 8) ? COL_EMERALD : COL_AMBER, d1);
     ui_draw_text(462.0f, 374.0f, 0.44f, COL_TEXT_PRI, d2);
@@ -667,7 +680,7 @@ int main(int argc, char *argv[]) {
             tel.uptime_sec++;
         }
 
-        if (probe_done && poll_accum >= 1.0f) {
+        if (probe_done && poll_accum >= 2.0f) {
             poll_accum = 0.0f;
             oc_telemetry_poll(&tel, &cfg);
         }
