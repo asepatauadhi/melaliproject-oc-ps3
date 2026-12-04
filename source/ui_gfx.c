@@ -82,12 +82,31 @@ void ui_draw_line(float x0, float y0, float x1, float y1, u32 color) {
     tiny3d_End();
 }
 
+void ui_draw_tri(float x0, float y0, float x1, float y1, float x2, float y2, u32 color) {
+    tiny3d_SetPolygon(TINY3D_TRIANGLES);
+    tiny3d_VertexPos(x0, y0, 0.0f); tiny3d_VertexColor(color);
+    tiny3d_VertexPos(x1, y1, 0.0f); tiny3d_VertexColor(color);
+    tiny3d_VertexPos(x2, y2, 0.0f); tiny3d_VertexColor(color);
+    tiny3d_End();
+}
+
 void ui_draw_circle(float cx, float cy, float r, u32 color, int segs) {
     if (segs < 8) segs = 8;
     tiny3d_SetPolygon(TINY3D_TRIANGLE_FAN);
     tiny3d_VertexPos(cx, cy, 0.0f);
     tiny3d_VertexColor(color);
     for (int i = 0; i <= segs; i++) {
+        float ang = (2.0f * (float)M_PI * (float)i) / (float)segs;
+        tiny3d_VertexPos(cx + cosf(ang) * r, cy + sinf(ang) * r, 0.0f);
+        tiny3d_VertexColor(color);
+    }
+    tiny3d_End();
+}
+
+void ui_draw_circle_outline(float cx, float cy, float r, u32 color, int segs) {
+    if (segs < 8) segs = 8;
+    tiny3d_SetPolygon(TINY3D_LINE_LOOP);
+    for (int i = 0; i < segs; i++) {
         float ang = (2.0f * (float)M_PI * (float)i) / (float)segs;
         tiny3d_VertexPos(cx + cosf(ang) * r, cy + sinf(ang) * r, 0.0f);
         tiny3d_VertexColor(color);
@@ -179,103 +198,137 @@ void ui_draw_rounded_border(float x, float y, float w, float h, float r, u32 col
     tiny3d_End();
 }
 
-void ui_draw_cyber_card(float x, float y, float w, float h, float r, u32 fill_col, u32 border_col, u32 accent_col, int active) {
-    /* Drop shadow */
-    ui_draw_rounded_rect(x + 2.0f, y + 4.0f, w, h, r, ui_rgba(0, 0, 0, 95));
-    /* Dark Titanium surface */
-    ui_draw_rounded_rect(x, y, w, h, r, fill_col);
-    /* Subtle inner top specular shimmer */
-    ui_draw_rect_grad_h(
-        x + r, y + 1.0f, w - r * 2.0f, 1.5f,
-        ui_with_alpha(accent_col, active ? 0.90f : 0.30f),
-        ui_rgba(255, 255, 255, active ? 45 : 14)
-    );
-    /* Active left neon indicator strip */
-    if (active) {
-        ui_draw_rounded_rect(x + 2.0f, y + 8.0f, 3.5f, h - 16.0f, 2.0f, accent_col);
-    }
-    /* Crisp metallic border */
-    ui_draw_rounded_border(x, y, w, h, r, active ? ui_with_alpha(accent_col, 0.85f) : border_col);
-}
+/* ==================== SILKY 60 FPS XMB MONOCHROME SMOKE WAVES ==================== */
 
-void ui_draw_arc_band(float cx, float cy, float r_in, float r_out, float start_deg, float end_deg, u32 col_start, u32 col_end, int segs) {
-    if (segs < 4) segs = 4;
-    if (end_deg <= start_deg) return;
+static void draw_silk_ribbon(float y_base, float amp, float freq, float phase, float half_thick, u8 core_alpha) {
+    const int segs = 40;
+    float dx = SCREEN_W / (float)segs;
+
+    /* Upper translucent fade + lower translucent fade = silky volumetric PS3 XMB ribbon */
+    u32 c_core = ui_rgba(235, 240, 248, core_alpha);
+    u32 c_zero = ui_rgba(235, 240, 248, 0);
 
     tiny3d_SetPolygon(TINY3D_QUADS);
     for (int i = 0; i < segs; i++) {
         float t0 = (float)i / (float)segs;
         float t1 = (float)(i + 1) / (float)segs;
-        float a0 = (start_deg + (end_deg - start_deg) * t0) * ((float)M_PI / 180.0f);
-        float a1 = (start_deg + (end_deg - start_deg) * t1) * ((float)M_PI / 180.0f);
+        float x0 = dx * (float)i;
+        float x1 = dx * (float)(i + 1);
 
-        u32 c0 = ui_lerp_color(col_start, col_end, t0);
-        u32 c1 = ui_lerp_color(col_start, col_end, t1);
+        float y0 = y_base + sinf(t0 * freq + phase) * amp + cosf(t0 * (freq * 0.55f) - phase * 0.7f) * (amp * 0.35f);
+        float y1 = y_base + sinf(t1 * freq + phase) * amp + cosf(t1 * (freq * 0.55f) - phase * 0.7f) * (amp * 0.35f);
 
-        float cos0 = cosf(a0), sin0 = sinf(a0);
-        float cos1 = cosf(a1), sin1 = sinf(a1);
+        float w0 = half_thick * (0.45f + 0.55f * sinf(t0 * (float)M_PI));
+        float w1 = half_thick * (0.45f + 0.55f * sinf(t1 * (float)M_PI));
 
-        tiny3d_VertexPos(cx + cos0 * r_in,  cy + sin0 * r_in,  0.0f); tiny3d_VertexColor(c0);
-        tiny3d_VertexPos(cx + cos0 * r_out, cy + sin0 * r_out, 0.0f); tiny3d_VertexColor(c0);
-        tiny3d_VertexPos(cx + cos1 * r_out, cy + sin1 * r_out, 0.0f); tiny3d_VertexColor(c1);
-        tiny3d_VertexPos(cx + cos1 * r_in,  cy + sin1 * r_in,  0.0f); tiny3d_VertexColor(c1);
+        /* Top half gradient (0 -> core) */
+        tiny3d_VertexPos(x0, y0 - w0, 0.0f); tiny3d_VertexColor(c_zero);
+        tiny3d_VertexPos(x1, y1 - w1, 0.0f); tiny3d_VertexColor(c_zero);
+        tiny3d_VertexPos(x1, y1,      0.0f); tiny3d_VertexColor(c_core);
+        tiny3d_VertexPos(x0, y0,      0.0f); tiny3d_VertexColor(c_core);
+
+        /* Bottom half gradient (core -> 0) */
+        tiny3d_VertexPos(x0, y0,      0.0f); tiny3d_VertexColor(c_core);
+        tiny3d_VertexPos(x1, y1,      0.0f); tiny3d_VertexColor(c_core);
+        tiny3d_VertexPos(x1, y1 + w1, 0.0f); tiny3d_VertexColor(c_zero);
+        tiny3d_VertexPos(x0, y0 + w0, 0.0f); tiny3d_VertexColor(c_zero);
+    }
+    tiny3d_End();
+
+    /* Razor-thin bright silk crest line */
+    u32 c_line = ui_rgba(255, 255, 255, (u8)(core_alpha + 14));
+    tiny3d_SetPolygon(TINY3D_LINES);
+    for (int i = 0; i < segs; i++) {
+        float t0 = (float)i / (float)segs;
+        float t1 = (float)(i + 1) / (float)segs;
+        float x0 = dx * (float)i;
+        float x1 = dx * (float)(i + 1);
+        float y0 = y_base + sinf(t0 * freq + phase) * amp + cosf(t0 * (freq * 0.55f) - phase * 0.7f) * (amp * 0.35f);
+        float y1 = y_base + sinf(t1 * freq + phase) * amp + cosf(t1 * (freq * 0.55f) - phase * 0.7f) * (amp * 0.35f);
+        tiny3d_VertexPos(x0, y0, 0.0f); tiny3d_VertexColor(c_line);
+        tiny3d_VertexPos(x1, y1, 0.0f); tiny3d_VertexColor(c_line);
     }
     tiny3d_End();
 }
 
-void ui_draw_radial_gauge(float cx, float cy, float radius, float frac, u32 accent_lo, u32 accent_hi, const char *value_str, const char *unit_str, const char *label_str) {
-    frac = ui_clamp(frac, 0.0f, 1.0f);
+void ui_draw_xmb_waves(float time_s) {
+    /* Pure Obsidian vertical base */
+    ui_draw_rect_grad_v(0.0f, 0.0f, SCREEN_W, SCREEN_H,
+                        ui_rgba(5, 6, 8, 255), ui_rgba(11, 13, 17, 255));
 
-    /* Soft ambient bloom behind gauge */
-    ui_draw_glow(cx, cy, radius * 1.18f, ui_with_alpha(accent_hi, 0.16f), 20);
+    /* Subtle radial studio backlight behind right content */
+    ui_draw_glow(580.0f, 230.0f, 340.0f, ui_rgba(255, 255, 255, 16), 24);
+    ui_draw_glow(160.0f, 430.0f, 250.0f, ui_rgba(255, 255, 255, 14), 20);
 
-    /* Dark recessed dial plate */
-    ui_draw_circle(cx, cy, radius * 0.80f, ui_rgba(11, 15, 24, 235), 24);
+    /* 4 flowing monochrome XMB smoke ribbons */
+    draw_silk_ribbon(375.0f, 34.0f, 5.2f, time_s * 0.42f,        44.0f, 24);
+    draw_silk_ribbon(410.0f, 26.0f, 4.1f, -time_s * 0.33f + 1.4f, 36.0f, 28);
+    draw_silk_ribbon(285.0f, 40.0f, 3.6f, time_s * 0.25f + 2.8f,  52.0f, 14);
+    draw_silk_ribbon(442.0f, 18.0f, 6.4f, time_s * 0.52f + 0.6f,  24.0f, 20);
+}
 
-    /* 270 degree track: 135 deg -> 405 deg */
-    float track_start = 135.0f;
-    float track_end   = 405.0f;
-    float r_in  = radius * 0.80f;
-    float r_out = radius * 0.96f;
-
-    ui_draw_arc_band(cx, cy, r_in, r_out, track_start, track_end,
-                     ui_rgba(32, 42, 62, 185), ui_rgba(32, 42, 62, 185), 24);
-
-    /* Active filled telemetry band */
-    if (frac > 0.01f) {
-        float fill_end = track_start + (track_end - track_start) * frac;
-        ui_draw_arc_band(cx, cy, r_in, r_out, track_start, fill_end, accent_lo, accent_hi, 24);
-
-        /* Glowing tip marker */
-        float tip_rad = fill_end * ((float)M_PI / 180.0f);
-        float tip_r = (r_in + r_out) * 0.5f;
-        float tx = cx + cosf(tip_rad) * tip_r;
-        float ty = cy + sinf(tip_rad) * tip_r;
-        ui_draw_glow(tx, ty, 9.0f, ui_with_alpha(accent_hi, 0.65f), 12);
-        ui_draw_circle(tx, ty, 3.2f, ui_rgba(255, 255, 255, 255), 10);
+void ui_draw_mono_card(float x, float y, float w, float h, float r, int focused) {
+    ui_draw_rounded_rect(x + 2.0f, y + 3.0f, w, h, r, ui_rgba(0, 0, 0, 120));
+    ui_draw_rounded_rect(x, y, w, h, r, ui_rgba(12, 14, 18, 214));
+    /* Crisp top specular line */
+    ui_draw_rect_grad_h(x + r, y + 1.0f, w - r * 2.0f, 1.0f,
+                        ui_rgba(255, 255, 255, focused ? 130 : 48),
+                        ui_rgba(255, 255, 255, focused ? 70 : 18));
+    if (focused) {
+        ui_draw_rounded_border(x - 1.5f, y - 1.5f, w + 3.0f, h + 3.0f, r + 1.5f, ui_rgba(255, 255, 255, 55));
+        ui_draw_rounded_border(x, y, w, h, r, ui_rgba(255, 255, 255, 215));
+    } else {
+        ui_draw_rounded_border(x, y, w, h, r, ui_rgba(255, 255, 255, 86));
     }
+}
 
-    /* Subtle calibration tick marks inside ring */
-    for (int i = 0; i <= 10; i++) {
-        float deg = track_start + ((track_end - track_start) * (float)i) / 10.0f;
-        float rad = deg * ((float)M_PI / 180.0f);
-        float t0 = radius * 0.71f;
-        float t1 = radius * 0.77f;
-        u32 tc = ((float)i / 10.0f <= frac) ? ui_with_alpha(accent_hi, 0.75f) : ui_rgba(95, 110, 140, 90);
-        ui_draw_line(cx + cosf(rad) * t0, cy + sinf(rad) * t0,
-                     cx + cosf(rad) * t1, cy + sinf(rad) * t1, tc);
-    }
+void ui_draw_glow_box(float x, float y, float w, float h, float r, float intensity) {
+    intensity = ui_clamp(intensity, 0.0f, 1.5f);
+    /* Layered outer luminous white bloom (matching glowing Overclock button) */
+    ui_draw_rounded_rect(x - 5.0f, y - 5.0f, w + 10.0f, h + 10.0f, r + 5.0f, ui_rgba(255, 255, 255, (u8)(16.0f * intensity)));
+    ui_draw_rounded_rect(x - 2.5f, y - 2.5f, w + 5.0f,  h + 5.0f,  r + 2.5f, ui_rgba(255, 255, 255, (u8)(30.0f * intensity)));
+    ui_draw_rounded_rect(x, y, w, h, r, ui_rgba(30, 33, 40, 232));
+    ui_draw_rounded_border(x - 1.0f, y - 1.0f, w + 2.0f, h + 2.0f, r + 1.0f, ui_rgba(255, 255, 255, (u8)(110.0f * intensity)));
+    ui_draw_rounded_border(x, y, w, h, r, ui_rgba(255, 255, 255, 255));
+}
 
-    /* Center numeric readout */
-    if (value_str) {
-        ui_draw_text_centered(cx, cy - 15.0f, 0.96f, ui_rgba(255, 255, 255, 255), value_str);
+void ui_draw_radio(float cx, float cy, float r, int selected, int focused) {
+    if (selected) {
+        ui_draw_glow(cx, cy, r * 1.9f, ui_rgba(255, 255, 255, focused ? 90 : 50), 12);
+        ui_draw_circle(cx, cy, r, ui_rgba(255, 255, 255, 255), 14);
+        ui_draw_circle(cx, cy, r * 0.42f, ui_rgba(12, 14, 18, 255), 10);
+    } else {
+        ui_draw_circle_outline(cx, cy, r, ui_rgba(255, 255, 255, focused ? 235 : 155), 14);
     }
-    if (unit_str) {
-        ui_draw_text_centered(cx, cy + 10.0f, 0.48f, accent_hi, unit_str);
+}
+
+void ui_draw_switch(float x, float y, float w, float h, float anim_t, u32 on_col) {
+    anim_t = ui_clamp(anim_t, 0.0f, 1.0f);
+    u32 off_col = ui_rgba(38, 42, 50, 235);
+    u32 track_col = ui_lerp_color(off_col, on_col, anim_t);
+
+    ui_draw_rounded_rect(x, y, w, h, h * 0.5f, track_col);
+    ui_draw_rounded_border(x, y, w, h, h * 0.5f, ui_rgba(255, 255, 255, 110));
+
+    float pad = 2.5f;
+    float knob_r = (h - pad * 2.0f) * 0.5f;
+    float kx = ui_lerp(x + pad + knob_r, x + w - pad - knob_r, anim_t);
+    float ky = y + h * 0.5f;
+
+    ui_draw_circle(kx, ky, knob_r, (anim_t > 0.5f) ? ui_rgba(10, 12, 16, 255) : ui_rgba(240, 244, 250, 255), 12);
+}
+
+void ui_draw_progress_bar(float x, float y, float w, float h, float progress, u32 bg_col, u32 fill_left, u32 fill_right) {
+    progress = ui_clamp(progress, 0.0f, 1.0f);
+    ui_draw_rounded_rect(x, y, w, h, h * 0.5f, bg_col);
+    float fw = w * progress;
+    if (fw >= h) {
+        ui_draw_rounded_rect(x, y, fw, h, h * 0.5f, fill_left);
+        ui_draw_rect_grad_h(x + h * 0.4f, y, fw - h * 0.8f, h, fill_left, fill_right);
+    } else if (fw > 2.0f) {
+        ui_draw_rounded_rect(x, y, fw, h, fw * 0.5f, fill_left);
     }
-    if (label_str) {
-        ui_draw_text_centered(cx, cy + radius * 0.78f, 0.48f, ui_rgba(166, 182, 208, 240), label_str);
-    }
+    ui_draw_rounded_border(x, y, w, h, h * 0.5f, ui_rgba(255, 255, 255, 75));
 }
 
 void ui_draw_sparkline(float x, float y, float w, float h, const float *samples, int count, float min_v, float max_v, u32 line_col, u32 fill_top_col) {
@@ -285,7 +338,6 @@ void ui_draw_sparkline(float x, float y, float w, float h, const float *samples,
     float inv_span = 1.0f / (max_v - min_v);
     u32 fill_bot_col = fill_top_col & 0xFFFFFF00u;
 
-    /* Translucent gradient area under curve */
     tiny3d_SetPolygon(TINY3D_QUADS);
     for (int i = 0; i < count - 1; i++) {
         float n0 = ui_clamp((samples[i]     - min_v) * inv_span, 0.0f, 1.0f);
@@ -302,7 +354,6 @@ void ui_draw_sparkline(float x, float y, float w, float h, const float *samples,
     }
     tiny3d_End();
 
-    /* Crisp neon line trace */
     tiny3d_SetPolygon(TINY3D_LINES);
     for (int i = 0; i < count - 1; i++) {
         float n0 = ui_clamp((samples[i]     - min_v) * inv_span, 0.0f, 1.0f);
@@ -317,129 +368,135 @@ void ui_draw_sparkline(float x, float y, float w, float h, const float *samples,
     }
     tiny3d_End();
 
-    /* Live endpoint beacon */
     float n_last = ui_clamp((samples[count - 1] - min_v) * inv_span, 0.0f, 1.0f);
     float lx = x + w;
     float ly = y + h - n_last * h;
-    ui_draw_glow(lx, ly, 8.0f, ui_with_alpha(line_col, 0.65f), 10);
-    ui_draw_circle(lx, ly, 2.5f, ui_rgba(255, 255, 255, 255), 8);
+    ui_draw_glow(lx, ly, 7.0f, ui_with_alpha(line_col, 0.65f), 10);
+    ui_draw_circle(lx, ly, 2.4f, ui_rgba(255, 255, 255, 255), 8);
 }
 
-void ui_draw_hex_emblem(float cx, float cy, float r, float time_s) {
-    /* Subtle pulsing halo */
-    float pulse = 0.24f + 0.08f * sinf(time_s * 2.5f);
-    ui_draw_glow(cx, cy, r * 1.55f, ui_rgba(0, 240, 255, (u8)(pulse * 255.0f)), 16);
+/* ==================== CRISP VECTOR ICONS (MONOCHROME PS3 STYLE) ==================== */
 
-    /* Hexagon background */
-    tiny3d_SetPolygon(TINY3D_TRIANGLE_FAN);
-    tiny3d_VertexPos(cx, cy, 0.0f);
-    tiny3d_VertexColor(ui_rgba(14, 20, 34, 245));
-    for (int i = 0; i <= 6; i++) {
-        float a = (-(float)M_PI * 0.5f) + ((float)i * (float)M_PI / 3.0f);
-        tiny3d_VertexPos(cx + cosf(a) * r, cy + sinf(a) * r, 0.0f);
-        tiny3d_VertexColor(ui_rgba(18, 25, 42, 245));
-    }
-    tiny3d_End();
+void ui_draw_crown_logo(float cx, float cy, float size, float alpha) {
+    u32 col = ui_rgba(255, 255, 255, (u8)(ui_clamp(alpha, 0.0f, 1.0f) * 255.0f));
+    float s = size * 0.5f;
 
-    /* Hexagon neon outline */
-    tiny3d_SetPolygon(TINY3D_LINE_LOOP);
-    for (int i = 0; i < 6; i++) {
-        float a = (-(float)M_PI * 0.5f) + ((float)i * (float)M_PI / 3.0f);
-        u32 col = (i < 3) ? ui_rgba(0, 240, 255, 240) : ui_rgba(139, 92, 246, 240);
-        tiny3d_VertexPos(cx + cosf(a) * r, cy + sinf(a) * r, 0.0f);
-        tiny3d_VertexColor(col);
-    }
-    tiny3d_End();
+    /* Left crown wing */
+    ui_draw_tri(cx - s * 0.96f, cy - s * 0.72f, cx - s * 0.30f, cy - s * 0.05f, cx - s * 0.60f, cy + s * 0.72f, col);
+    /* Right crown wing */
+    ui_draw_tri(cx + s * 0.96f, cy - s * 0.72f, cx + s * 0.60f, cy + s * 0.72f, cx + s * 0.30f, cy - s * 0.05f, col);
+    /* Center crown peak */
+    ui_draw_tri(cx, cy - s * 0.86f, cx + s * 0.44f, cy + s * 0.25f, cx - s * 0.44f, cy + s * 0.25f, col);
+    /* Lower chevron bridge */
+    ui_draw_tri(cx - s * 0.60f, cy + s * 0.72f, cx, cy + s * 0.10f, cx + s * 0.60f, cy + s * 0.72f, col);
 
-    /* Stylized 'M' bars inside emblem */
-    float s = r * 0.44f;
-    ui_draw_rect(cx - s, cy - s * 0.72f, s * 0.36f, s * 1.44f, ui_rgba(0, 240, 255, 255));
-    ui_draw_rect(cx + s * 0.64f, cy - s * 0.72f, s * 0.36f, s * 1.44f, ui_rgba(139, 92, 246, 255));
-    ui_draw_line(cx - s * 0.72f, cy - s * 0.60f, cx, cy + s * 0.25f, ui_rgba(0, 240, 255, 255));
-    ui_draw_line(cx + s * 0.72f, cy - s * 0.60f, cx, cy + s * 0.25f, ui_rgba(139, 92, 246, 255));
-    ui_draw_circle(cx, cy - s * 0.06f, 2.2f, ui_rgba(240, 252, 255, 255), 8);
+    /* Center negative-space diamond cutout */
+    u32 dark = ui_rgba(8, 10, 14, (u8)(ui_clamp(alpha, 0.0f, 1.0f) * 245.0f));
+    ui_draw_tri(cx, cy - s * 0.32f, cx + s * 0.22f, cy + s * 0.08f, cx - s * 0.22f, cy + s * 0.08f, dark);
+    ui_draw_tri(cx, cy + s * 0.36f, cx + s * 0.22f, cy + s * 0.08f, cx - s * 0.22f, cy + s * 0.08f, dark);
 }
 
-void ui_draw_cyber_grid(float time_s) {
-    /* Deep Dark Titanium vertical base gradient */
-    ui_draw_rect_grad_v(0.0f, 0.0f, SCREEN_W, SCREEN_H,
-                        ui_rgba(7, 10, 17, 255), ui_rgba(12, 16, 26, 255));
-
-    /* Subtle drifting ambient cyan & electric violet glows */
-    float gx1 = 175.0f + sinf(time_s * 0.35f) * 35.0f;
-    float gy1 = 115.0f + cosf(time_s * 0.28f) * 22.0f;
-    float gx2 = 685.0f + cosf(time_s * 0.31f) * 38.0f;
-    float gy2 = 385.0f + sinf(time_s * 0.26f) * 24.0f;
-
-    ui_draw_glow(gx1, gy1, 240.0f, ui_rgba(0, 240, 255, 28), 24);
-    ui_draw_glow(gx2, gy2, 260.0f, ui_rgba(139, 92, 246, 26), 24);
-
-    /* Crisp subtle cyber telemetry grid */
-    u32 grid_col = ui_rgba(0, 240, 255, 11);
-    tiny3d_SetPolygon(TINY3D_LINES);
-    for (float x = 0.0f; x <= SCREEN_W; x += 48.0f) {
-        tiny3d_VertexPos(x, 0.0f, 0.0f);     tiny3d_VertexColor(grid_col);
-        tiny3d_VertexPos(x, SCREEN_H, 0.0f); tiny3d_VertexColor(grid_col);
-    }
-    for (float y = 0.0f; y <= SCREEN_H; y += 48.0f) {
-        tiny3d_VertexPos(0.0f, y, 0.0f);     tiny3d_VertexColor(grid_col);
-        tiny3d_VertexPos(SCREEN_W, y, 0.0f); tiny3d_VertexColor(grid_col);
-    }
-    tiny3d_End();
+void ui_draw_ps_emblem(float cx, float cy, float size, u32 col) {
+    /* Minimalist geometric PlayStation-inspired P + angled S base mark */
+    float s = size * 0.5f;
+    ui_draw_rect(cx - s * 0.14f, cy - s * 0.85f, s * 0.28f, s * 1.65f, col);
+    ui_draw_tri(cx + s * 0.14f, cy - s * 0.85f, cx + s * 0.72f, cy - s * 0.40f, cx + s * 0.14f, cy + s * 0.05f, col);
+    ui_draw_tri(cx - s * 0.85f, cy + s * 0.46f, cx - s * 0.18f, cy + s * 0.18f, cx - s * 0.18f, cy + s * 0.62f, col);
+    ui_draw_tri(cx + s * 0.85f, cy + s * 0.46f, cx + s * 0.18f, cy + s * 0.18f, cx + s * 0.18f, cy + s * 0.62f, col);
 }
 
-void ui_draw_switch(float x, float y, float w, float h, float anim_t, u32 on_col) {
-    anim_t = ui_clamp(anim_t, 0.0f, 1.0f);
-    u32 off_col = ui_rgba(44, 52, 72, 235);
-    u32 track_col = ui_lerp_color(off_col, on_col, anim_t);
-
-    ui_draw_rounded_rect(x, y, w, h, h * 0.5f, track_col);
-    ui_draw_rounded_border(x, y, w, h, h * 0.5f, ui_rgba(255, 255, 255, 50));
-
-    float pad = 2.5f;
-    float knob_r = (h - pad * 2.0f) * 0.5f;
-    float kx = ui_lerp(x + pad + knob_r, x + w - pad - knob_r, anim_t);
-    float ky = y + h * 0.5f;
-
-    ui_draw_circle(kx, ky + 1.0f, knob_r, ui_rgba(0, 0, 0, 80), 12);
-    ui_draw_circle(kx, ky, knob_r, ui_rgba(255, 255, 255, 255), 12);
+void ui_draw_icon_gauge(float cx, float cy, float r, u32 col) {
+    ui_draw_circle_outline(cx, cy, r, col, 16);
+    ui_draw_circle(cx, cy + r * 0.18f, 2.0f, col, 8);
+    ui_draw_line(cx, cy + r * 0.18f, cx + r * 0.55f, cy - r * 0.42f, col);
+    ui_draw_line(cx - r * 0.65f, cy + r * 0.18f, cx - r * 0.45f, cy + r * 0.18f, col);
+    ui_draw_line(cx, cy - r * 0.72f, cx, cy - r * 0.50f, col);
 }
 
-void ui_draw_slider(float x, float y, float w, float h, float frac, u32 fill_left, u32 fill_right, int focused) {
-    frac = ui_clamp(frac, 0.0f, 1.0f);
-    float track_h = h * 0.42f;
-    float track_y = y + (h - track_h) * 0.5f;
-
-    ui_draw_rounded_rect(x, track_y, w, track_h, track_h * 0.5f, ui_rgba(30, 38, 56, 230));
-    float fw = w * frac;
-    if (fw >= track_h) {
-        ui_draw_rounded_rect(x, track_y, fw, track_h, track_h * 0.5f, fill_left);
-        ui_draw_rect_grad_h(x + track_h * 0.4f, track_y, fw - track_h * 0.8f, track_h, fill_left, fill_right);
-    } else if (fw > 2.0f) {
-        ui_draw_rounded_rect(x, track_y, fw, track_h, fw * 0.5f, fill_left);
+void ui_draw_icon_gear(float cx, float cy, float r, u32 col) {
+    ui_draw_circle_outline(cx, cy, r * 0.68f, col, 14);
+    ui_draw_circle_outline(cx, cy, r * 0.30f, col, 10);
+    for (int i = 0; i < 8; i++) {
+        float a = ((float)i * (float)M_PI) / 4.0f;
+        ui_draw_line(cx + cosf(a) * r * 0.66f, cy + sinf(a) * r * 0.66f,
+                     cx + cosf(a) * r * 1.00f, cy + sinf(a) * r * 1.00f, col);
     }
-
-    float kx = x + fw;
-    float ky = y + h * 0.5f;
-    if (focused) {
-        ui_draw_glow(kx, ky, 12.0f, ui_with_alpha(fill_right, 0.55f), 12);
-    }
-    ui_draw_circle(kx, ky, focused ? 7.2f : 5.8f, ui_rgba(255, 255, 255, 255), 14);
-    ui_draw_circle(kx, ky, 2.8f, fill_right, 10);
 }
 
-void ui_draw_progress_bar(float x, float y, float w, float h, float progress, u32 bg_col, u32 fill_left, u32 fill_right) {
-    progress = ui_clamp(progress, 0.0f, 1.0f);
-    ui_draw_rounded_rect(x, y, w, h, h * 0.5f, bg_col);
-    float fw = w * progress;
-    if (fw >= h) {
-        ui_draw_rounded_rect(x, y, fw, h, h * 0.5f, fill_left);
-        ui_draw_rect_grad_h(x + h * 0.4f, y, fw - h * 0.8f, h, fill_left, fill_right);
-    } else if (fw > 2.0f) {
-        ui_draw_rounded_rect(x, y, fw, h, fw * 0.5f, fill_left);
-    }
-    ui_draw_rounded_border(x, y, w, h, h * 0.5f, ui_rgba(255, 255, 255, 38));
+void ui_draw_icon_bars(float cx, float cy, float r, u32 col) {
+    float bw = r * 0.42f;
+    ui_draw_rect(cx - r * 0.82f, cy + r * 0.10f, bw, r * 0.72f, col);
+    ui_draw_rect(cx - bw * 0.5f, cy - r * 0.28f, bw, r * 1.10f, col);
+    ui_draw_rect(cx + r * 0.40f, cy - r * 0.76f, bw, r * 1.58f, col);
 }
+
+void ui_draw_icon_info(float cx, float cy, float r, u32 col) {
+    ui_draw_circle(cx, cy, r, col, 14);
+    u32 dark = ui_rgba(12, 14, 18, 255);
+    ui_draw_circle(cx, cy - r * 0.42f, r * 0.16f, dark, 8);
+    ui_draw_rect(cx - r * 0.14f, cy - r * 0.12f, r * 0.28f, r * 0.66f, dark);
+}
+
+void ui_draw_icon_exit(float cx, float cy, float r, u32 col) {
+    /* Open doorway + arrow pointing right */
+    ui_draw_line(cx - r * 0.7f, cy - r * 0.75f, cx + r * 0.15f, cy - r * 0.75f, col);
+    ui_draw_line(cx - r * 0.7f, cy - r * 0.75f, cx - r * 0.7f,  cy + r * 0.75f, col);
+    ui_draw_line(cx - r * 0.7f, cy + r * 0.75f, cx + r * 0.15f, cy + r * 0.75f, col);
+    ui_draw_line(cx - r * 0.15f, cy, cx + r * 0.80f, cy, col);
+    ui_draw_tri(cx + r * 0.88f, cy, cx + r * 0.42f, cy - r * 0.36f, cx + r * 0.42f, cy + r * 0.36f, col);
+}
+
+void ui_draw_icon_pulse(float cx, float cy, float r, u32 col) {
+    ui_draw_line(cx - r,         cy,           cx - r * 0.45f, cy,           col);
+    ui_draw_line(cx - r * 0.45f, cy,           cx - r * 0.18f, cy - r * 0.75f, col);
+    ui_draw_line(cx - r * 0.18f, cy - r * 0.75f, cx + r * 0.18f, cy + r * 0.75f, col);
+    ui_draw_line(cx + r * 0.18f, cy + r * 0.75f, cx + r * 0.48f, cy,           col);
+    ui_draw_line(cx + r * 0.48f, cy,           cx + r,         cy,           col);
+}
+
+void ui_draw_icon_sliders(float cx, float cy, float r, u32 col) {
+    float ys[3] = { cy - r * 0.56f, cy, cy + r * 0.56f };
+    float kx[3] = { cx - r * 0.25f, cx + r * 0.32f, cx - r * 0.10f };
+    for (int i = 0; i < 3; i++) {
+        ui_draw_line(cx - r * 0.85f, ys[i], cx + r * 0.85f, ys[i], col);
+        ui_draw_circle(kx[i], ys[i], 2.2f, col, 8);
+    }
+}
+
+void ui_draw_icon_bolt(float cx, float cy, float r, u32 col) {
+    ui_draw_tri(cx + r * 0.12f, cy - r * 0.90f, cx - r * 0.56f, cy + r * 0.08f, cx + r * 0.05f, cy + r * 0.08f, col);
+    ui_draw_tri(cx - r * 0.12f, cy + r * 0.90f, cx + r * 0.56f, cy - r * 0.08f, cx - r * 0.05f, cy - r * 0.08f, col);
+}
+
+void ui_draw_icon_warn(float cx, float cy, float r, u32 col) {
+    ui_draw_tri(cx, cy - r * 0.88f, cx + r * 0.92f, cy + r * 0.76f, cx - r * 0.92f, cy + r * 0.76f, col);
+    u32 dark = ui_rgba(12, 14, 18, 255);
+    ui_draw_rect(cx - 1.3f, cy - r * 0.30f, 2.6f, r * 0.58f, dark);
+    ui_draw_circle(cx, cy + r * 0.48f, 1.5f, dark, 8);
+}
+
+void ui_draw_icon_clock(float cx, float cy, float r, u32 col) {
+    ui_draw_circle_outline(cx, cy, r, col, 14);
+    ui_draw_line(cx, cy, cx, cy - r * 0.55f, col);
+    ui_draw_line(cx, cy, cx + r * 0.45f, cy + r * 0.25f, col);
+}
+
+void ui_draw_arrow_h(float cx, float cy, float sz, int dir, u32 col) {
+    if (dir < 0) {
+        ui_draw_tri(cx - sz * 0.55f, cy, cx + sz * 0.45f, cy - sz * 0.62f, cx + sz * 0.45f, cy + sz * 0.62f, col);
+    } else {
+        ui_draw_tri(cx + sz * 0.55f, cy, cx - sz * 0.45f, cy - sz * 0.62f, cx - sz * 0.45f, cy + sz * 0.62f, col);
+    }
+}
+
+void ui_draw_cross_badge(float cx, float cy, float r, u32 bg_col, u32 fg_col) {
+    ui_draw_circle(cx, cy, r, bg_col, 14);
+    float d = r * 0.46f;
+    ui_draw_line(cx - d, cy - d, cx + d, cy + d, fg_col);
+    ui_draw_line(cx - d, cy + d, cx + d, cy - d, fg_col);
+}
+
+/* ==================== ANTI-ALIASED FONT RENDERER ==================== */
 
 float ui_measure_text(const char *text, float scale) {
     if (!text) return 0.0f;

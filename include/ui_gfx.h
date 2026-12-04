@@ -47,24 +47,39 @@ void ui_draw_rect(float x, float y, float w, float h, u32 color);
 void ui_draw_rect_grad_v(float x, float y, float w, float h, u32 top_col, u32 bot_col);
 void ui_draw_rect_grad_h(float x, float y, float w, float h, u32 left_col, u32 right_col);
 void ui_draw_line(float x0, float y0, float x1, float y1, u32 color);
+void ui_draw_tri(float x0, float y0, float x1, float y1, float x2, float y2, u32 color);
 
 void ui_draw_circle(float cx, float cy, float r, u32 color, int segs);
+void ui_draw_circle_outline(float cx, float cy, float r, u32 color, int segs);
 void ui_draw_glow(float cx, float cy, float r, u32 center_col, int segs);
 
 void ui_draw_rounded_rect(float x, float y, float w, float h, float r, u32 color);
 void ui_draw_rounded_border(float x, float y, float w, float h, float r, u32 color);
-void ui_draw_cyber_card(float x, float y, float w, float h, float r, u32 fill_col, u32 border_col, u32 accent_col, int active);
 
-/* Cyber Telemetry Widgets */
-void ui_draw_arc_band(float cx, float cy, float r_in, float r_out, float start_deg, float end_deg, u32 col_start, u32 col_end, int segs);
-void ui_draw_radial_gauge(float cx, float cy, float radius, float frac, u32 accent_lo, u32 accent_hi, const char *value_str, const char *unit_str, const char *label_str);
-void ui_draw_sparkline(float x, float y, float w, float h, const float *samples, int count, float min_v, float max_v, u32 line_col, u32 fill_top_col);
-void ui_draw_hex_emblem(float cx, float cy, float r, float time_s);
-void ui_draw_cyber_grid(float time_s);
-
+/* PlayStation 3 Monochrome Luxury Theme Primitives */
+void ui_draw_xmb_waves(float time_s);
+void ui_draw_mono_card(float x, float y, float w, float h, float r, int focused);
+void ui_draw_glow_box(float x, float y, float w, float h, float r, float intensity);
+void ui_draw_radio(float cx, float cy, float r, int selected, int focused);
 void ui_draw_switch(float x, float y, float w, float h, float anim_t, u32 on_col);
-void ui_draw_slider(float x, float y, float w, float h, float frac, u32 fill_left, u32 fill_right, int focused);
 void ui_draw_progress_bar(float x, float y, float w, float h, float progress, u32 bg_col, u32 fill_left, u32 fill_right);
+void ui_draw_sparkline(float x, float y, float w, float h, const float *samples, int count, float min_v, float max_v, u32 line_col, u32 fill_top_col);
+
+/* Crisp Vector Icons */
+void ui_draw_crown_logo(float cx, float cy, float size, float alpha);
+void ui_draw_ps_emblem(float cx, float cy, float size, u32 col);
+void ui_draw_icon_gauge(float cx, float cy, float r, u32 col);
+void ui_draw_icon_gear(float cx, float cy, float r, u32 col);
+void ui_draw_icon_bars(float cx, float cy, float r, u32 col);
+void ui_draw_icon_info(float cx, float cy, float r, u32 col);
+void ui_draw_icon_exit(float cx, float cy, float r, u32 col);
+void ui_draw_icon_pulse(float cx, float cy, float r, u32 col);
+void ui_draw_icon_sliders(float cx, float cy, float r, u32 col);
+void ui_draw_icon_bolt(float cx, float cy, float r, u32 col);
+void ui_draw_icon_warn(float cx, float cy, float r, u32 col);
+void ui_draw_icon_clock(float cx, float cy, float r, u32 col);
+void ui_draw_arrow_h(float cx, float cy, float sz, int dir, u32 col);
+void ui_draw_cross_badge(float cx, float cy, float r, u32 bg_col, u32 fg_col);
 
 float ui_measure_text(const char *text, float scale);
 void  ui_draw_text(float x, float y, float scale, u32 color, const char *text);

@@ -11,48 +11,98 @@
 #include <lv2/sysfs.h>
 #include <sysmodule/sysmodule.h>
 
-static int g_fs_loaded = 0;
+#define APP_USRDIR          "/dev_hdd0/game/MLOC00001/USRDIR"
+#define CFG_FILE_PATH       "/dev_hdd0/game/MLOC00001/USRDIR/melali_oc.cfg"
+#define BUNDLE_FPS_SPRX     "/dev_hdd0/game/MLOC00001/USRDIR/plugins/VshFpsCounter.sprx"
+#define BUNDLE_WM_SPRX      "/dev_hdd0/game/MLOC00001/USRDIR/plugins/webftp_server_lite.sprx"
 
-#define CFG_DIR_PATH  "/dev_hdd0/game/MLOC00001/USRDIR"
-#define CFG_FILE_PATH "/dev_hdd0/game/MLOC00001/USRDIR/melali_oc.cfg"
+#define DST_PLUGINS_DIR     "/dev_hdd0/plugins"
+#define DST_FPS_SPRX        "/dev_hdd0/plugins/VshFpsCounter.sprx"
+#define DST_FPS_YAML        "/dev_hdd0/plugins/VshFpsCounter.yaml"
+#define DST_WM_RES_DIR      "/dev_hdd0/tmp/wm_res"
+#define DST_WM_FPS_SPRX     "/dev_hdd0/tmp/wm_res/VshFpsCounter.sprx"
+#define DST_WM_FPS_YAML     "/dev_hdd0/tmp/wm_res/VshFpsCounter.yaml"
+#define DST_WM_SPRX         "/dev_hdd0/plugins/webftp_server.sprx"
+#define BOOT_PLUGINS_TXT    "/dev_hdd0/boot_plugins.txt"
+#define WM_CONFIG_BIN       "/dev_hdd0/tmp/wm_config.bin"
+#define WM_REQUEST_FILE     "/dev_hdd0/tmp/wm_request"
 
-#define SC_GET_TEMPERATURE   383
-#define SC_SET_FAN_POLICY    389
-#define SC_RING_BUZZER       392
-#define SC_GET_FAN_POLICY    409
-#define SC_GET_USER_MEM_SIZE 352
+#define SC_COBRA_SYSCALL8   8
+#define SC8_OP_IS_HEN       0x1337
+#define SC_GET_USER_MEM     352
+#define SC_GET_TEMPERATURE  383
+#define SC_SET_LEDS         386
+#define SC_SET_FAN_POLICY   389
+#define SC_RING_BUZZER      392
+#define SC_GET_FAN_POLICY   409
+
+/* Verified exact WebmanCfg (1024 bytes) offsets */
+#define WM_CFG_SIZE         1024
+#define WM_OFF_REFR         32
+#define WM_OFF_FOOT         33
+#define WM_OFF_NOSS         329
+#define WM_OFF_NOSND0       330
+#define WM_OFF_MUSIC        333
+#define WM_OFF_FANC         336
+#define WM_OFF_MAN_SPEED    337
+#define WM_OFF_DYN_TEMP     338
+#define WM_OFF_MAN_RATE     339
+#define WM_OFF_PS2_RATE     340
+#define WM_OFF_MINFAN       342
+#define WM_OFF_MAXFAN       344
+#define WM_OFF_MAN_INGAME   345
+#define WM_OFF_GPU_CORE     628
+#define WM_OFF_GPU_VRAM     629
+#define WM_OFF_GPU2_CORE    888
+#define WM_OFF_GPU2_VRAM    889
 
 typedef struct {
     u32 total_user_memory;
     u32 available_user_memory;
 } Ps3MemInfo;
 
-const OcPresetInfo g_oc_presets[4] = {
-    {
-        "SILENT ECO",
-        "SYSCON / 68C",
-        "Fan senyap standar PS3 untuk XMB & game ringan.",
-        FAN_MODE_SYSCON, 30, 68, 0, 0
-    },
-    {
-        "BALANCED BOOST",
-        "42% LOCK / 62C",
-        "Pendinginan stabil & sweep cache aman untuk sesi panjang.",
-        FAN_MODE_MANUAL, 42, 62, 0, 1
-    },
-    {
-        "TURBO FPS LOCK",
-        "52% LOCK / 58C",
-        "Anti-throttle + Cache Purge (Rekomendasi PS3 HEN).",
-        FAN_MODE_MANUAL, 52, 58, 1, 1
-    },
-    {
-        "EXTREME ZERO-DROP",
-        "65% MAX / 54C",
-        "Pendinginan maksimal untuk GTA V, TLOU & RDR.",
-        FAN_MODE_MANUAL, 65, 54, 1, 1
-    }
+const int g_rsx_core_mhz[RSX_TIER_COUNT] = { 500, 550, 600, 650, 700 };
+const int g_rsx_vram_mhz[RSX_TIER_COUNT] = { 650, 700, 750, 800, 850 };
+
+const char *g_rsx_tier_labels[RSX_TIER_COUNT] = {
+    "500 / 650 MHz (Stock)",
+    "550 / 700 MHz (Safe)",
+    "600 / 750 MHz (Perf)",
+    "650 / 800 MHz (Extreme)",
+    "700 / 850 MHz (Max)"
 };
+
+const char *g_fan_opt_labels[FAN_OPT_COUNT] = {
+    "SYSCON (Stock)",
+    "Auto 62C (In-Game)",
+    "Auto 58C (In-Game)",
+    "Manual 45% Lock",
+    "Manual 55% Lock",
+    "Manual 65% Lock",
+    "Manual 75% Max"
+};
+
+const char *g_ram_opt_labels[RAM_OPT_COUNT] = {
+    "Standard (896 KB)",
+    "Lite Mode (512 KB)",
+    "Min-RAM (320 KB Max)"
+};
+
+const char *g_fps_hud_labels[FPS_HUD_COUNT] = {
+    "OFF (Disabled)",
+    "ON - Top Left (L3+R3)",
+    "ON - Top Right (L3+R3)",
+    "ON - Bot Left (L3+R3)"
+};
+
+const char *g_preset_names[PRESET_COUNT] = {
+    "Default (Stock)",
+    "Performance",
+    "Extreme",
+    "Custom"
+};
+
+static int g_fs_loaded = 0;
 
 /* ==================== PROPER PSL1GHT LV2 SYSCALL WRAPPERS ==================== */
 
@@ -78,18 +128,26 @@ static inline s32 sc_ring_buzzer(u64 arg1, u64 arg2, u64 pattern) {
     return_to_user_prog(s32);
 }
 
-static inline s32 sc_get_user_memory(Ps3MemInfo *mi) {
-    lv2syscall1(SC_GET_USER_MEM_SIZE, (u64)(uintptr_t)mi);
+static inline s32 sc_set_leds(u64 color, u64 state) {
+    lv2syscall2(SC_SET_LEDS, color, state);
     return_to_user_prog(s32);
 }
 
-/* ==================== HARDWARE HELPERS ==================== */
+static inline s32 sc_get_user_memory(Ps3MemInfo *mi) {
+    lv2syscall1(SC_GET_USER_MEM, (u64)(uintptr_t)mi);
+    return_to_user_prog(s32);
+}
+
+static inline s32 sc_check_is_hen(void) {
+    lv2syscall1(SC_COBRA_SYSCALL8, SC8_OP_IS_HEN);
+    return_to_user_prog(s32);
+}
+
+/* ==================== HARDWARE & FILE HELPERS ==================== */
 
 static int lv2_get_temp(u32 sensor_id) {
     u32 temp = 0;
-    if (sc_get_temperature(sensor_id, &temp) != 0) {
-        return 0;
-    }
+    if (sc_get_temperature(sensor_id, &temp) != 0) return 0;
     int c = (int)(temp >> 24);
     if (c < 15 || c > 110) return 0;
     return c;
@@ -97,16 +155,13 @@ static int lv2_get_temp(u32 sensor_id) {
 
 static int lv2_get_fan_policy(u8 *mode_out, u8 *speed_out) {
     u8 st = 0, mode = 0, speed = 0, unk = 0;
-    if (sc_get_fan_policy(0, &st, &mode, &speed, &unk) != 0) {
-        return -1;
-    }
+    if (sc_get_fan_policy(0, &st, &mode, &speed, &unk) != 0) return -1;
     if (mode_out)  *mode_out  = mode;
     if (speed_out) *speed_out = (speed > 0) ? speed : unk;
     return 0;
 }
 
 static int lv2_set_fan_policy(u8 mode, u8 speed) {
-    /* Safety clamp for manual mode (2): never allow below 25% (0x40) or above 92% (0xEB) */
     if (mode == 2) {
         if (speed < 0x40) speed = 0x40;
         if (speed > 0xEB) speed = 0xEB;
@@ -115,10 +170,21 @@ static int lv2_set_fan_policy(u8 mode, u8 speed) {
 }
 
 void oc_ring_buzzer(int count) {
-    u64 pattern = 0x0006; /* 1 short beep */
+    u64 pattern = 0x0006;
     if (count == 2) pattern = 0x0036;
     else if (count >= 3) pattern = 0x01B6;
     sc_ring_buzzer(0x1004, 0x0004, pattern);
+}
+
+void oc_set_boost_led(int boost_on) {
+    /* 1 = Green LED, 2 = Red LED; state 1 = ON, 0 = OFF */
+    if (boost_on) {
+        sc_set_leds(1, 1);
+        sc_set_leds(2, 1); /* Subtle amber-gold boost glow */
+    } else {
+        sc_set_leds(2, 0);
+        sc_set_leds(1, 1); /* Clean standard Green LED */
+    }
 }
 
 static void lv2_get_user_memory(int *total_mb, int *avail_mb) {
@@ -154,6 +220,28 @@ static int file_exists(const char *path) {
     return (stat(path, &st) == 0);
 }
 
+static int copy_file_binary(const char *src, const char *dst) {
+    FILE *in = fopen(src, "rb");
+    if (!in) return -1;
+    FILE *out = fopen(dst, "wb");
+    if (!out) {
+        fclose(in);
+        return -2;
+    }
+    u8 buf[8192];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof(buf), in)) > 0) {
+        if (fwrite(buf, 1, n, out) != n) {
+            fclose(in);
+            fclose(out);
+            return -3;
+        }
+    }
+    fclose(in);
+    fclose(out);
+    return 0;
+}
+
 static void refresh_hdd_free_space(OcTelemetry *tel) {
     if (!g_fs_loaded) return;
     u32 block_size = 0;
@@ -164,17 +252,331 @@ static void refresh_hdd_free_space(OcTelemetry *tel) {
     }
 }
 
+/* ==================== BOOT_PLUGINS.TXT SAFE MANAGER ==================== */
+
+static int boot_plugins_has_entry(const char *needle) {
+    FILE *fp = fopen(BOOT_PLUGINS_TXT, "r");
+    if (!fp) return 0;
+    char line[256];
+    int found = 0;
+    while (fgets(line, sizeof(line), fp)) {
+        if (strstr(line, needle)) {
+            found = 1;
+            break;
+        }
+    }
+    fclose(fp);
+    return found;
+}
+
+static int boot_plugins_set_entry(const char *entry_path, const char *match_token, int enable) {
+    char lines[32][256];
+    int count = 0;
+    int exists = 0;
+
+    FILE *fp = fopen(BOOT_PLUGINS_TXT, "r");
+    if (fp) {
+        char buf[256];
+        while (fgets(buf, sizeof(buf), fp) && count < 31) {
+            /* Strip trailing CR/LF */
+            size_t len = strlen(buf);
+            while (len > 0 && (buf[len - 1] == '\r' || buf[len - 1] == '\n' || buf[len - 1] == ' ')) {
+                buf[--len] = '\0';
+            }
+            if (len == 0) continue;
+
+            if (strstr(buf, match_token)) {
+                exists = 1;
+                if (!enable) continue; /* Remove line */
+                snprintf(lines[count++], sizeof(lines[0]), "%s", entry_path);
+            } else {
+                snprintf(lines[count++], sizeof(lines[0]), "%s", buf);
+            }
+        }
+        fclose(fp);
+    }
+
+    if (enable && !exists && count < 32) {
+        snprintf(lines[count++], sizeof(lines[0]), "%s", entry_path);
+    }
+
+    fp = fopen(BOOT_PLUGINS_TXT, "w");
+    if (!fp) return -1;
+    for (int i = 0; i < count; i++) {
+        fprintf(fp, "%s\n", lines[i]);
+    }
+    fclose(fp);
+    return 0;
+}
+
+/* ==================== VSH FPS COUNTER PLUGIN (VshFpsCounter.sprx) ==================== */
+
+static int write_fps_yaml(const char *path, int fps_mode) {
+    const char *pos = "TOP_LEFT";
+    if (fps_mode == FPS_HUD_TOP_RIGHT) pos = "TOP_RIGHT";
+    else if (fps_mode == FPS_HUD_BOT_LEFT) pos = "BOTTOM_LEFT";
+
+    FILE *fp = fopen(path, "w");
+    if (!fp) return -1;
+
+    fprintf(fp, "version: 3\n");
+    fprintf(fp, "overlay:\n");
+    fprintf(fp, "  displayMode: \"XMB_GAME\"\n");
+    fprintf(fp, "  type:\n");
+    fprintf(fp, "    xmb:\n");
+    fprintf(fp, "      position: \"%s\"\n", pos);
+    fprintf(fp, "      showFPS: true\n");
+    fprintf(fp, "      showCpuInfo: true\n");
+    fprintf(fp, "      showGpuInfo: true\n");
+    fprintf(fp, "      showRamInfo: true\n");
+    fprintf(fp, "      showFanSpeed: true\n");
+    fprintf(fp, "      showFirmware: false\n");
+    fprintf(fp, "      showAppName: false\n");
+    fprintf(fp, "      showClockSpeeds: true\n");
+    fprintf(fp, "      temperatureType: \"CELSIUS\"\n");
+    fprintf(fp, "      textSize: 16.0\n");
+    fprintf(fp, "      showPlayTime: false\n");
+    fprintf(fp, "    game:\n");
+    fprintf(fp, "      position: \"%s\"\n", pos);
+    fprintf(fp, "      showFPS: true\n");
+    fprintf(fp, "      showCpuInfo: true\n");
+    fprintf(fp, "      showGpuInfo: true\n");
+    fprintf(fp, "      showRamInfo: true\n");
+    fprintf(fp, "      showFanSpeed: true\n");
+    fprintf(fp, "      showFirmware: false\n");
+    fprintf(fp, "      showAppName: false\n");
+    fprintf(fp, "      showClockSpeeds: true\n");
+    fprintf(fp, "      temperatureType: \"CELSIUS\"\n");
+    fprintf(fp, "      textSize: 16.0\n");
+    fprintf(fp, "      showPlayTime: true\n");
+
+    fclose(fp);
+    return 0;
+}
+
+int oc_install_fps_plugin(int fps_mode, OcTelemetry *tel, char *out_msg, int msg_len) {
+    if (fps_mode == FPS_HUD_OFF) {
+        boot_plugins_set_entry(DST_FPS_SPRX, "VshFpsCounter.sprx", 0);
+        tel->fps_plugin_active = 0;
+        if (out_msg && msg_len > 0) {
+            snprintf(out_msg, (size_t)msg_len, "Built-In FPS Counter dinonaktifkan dari boot_plugins.txt.");
+        }
+        return 0;
+    }
+
+    mkdir(DST_PLUGINS_DIR, 0777);
+    mkdir(DST_WM_RES_DIR, 0777);
+
+    int c1 = copy_file_binary(BUNDLE_FPS_SPRX, DST_FPS_SPRX);
+    copy_file_binary(BUNDLE_FPS_SPRX, DST_WM_FPS_SPRX);
+    write_fps_yaml(DST_FPS_YAML, fps_mode);
+    write_fps_yaml(DST_WM_FPS_YAML, fps_mode);
+
+    if (c1 == 0) {
+        boot_plugins_set_entry(DST_FPS_SPRX, "VshFpsCounter.sprx", 1);
+        tel->fps_plugin_active = 1;
+        if (out_msg && msg_len > 0) {
+            snprintf(out_msg, (size_t)msg_len, "FPS Counter terpasang! Tekan [L3+R3] di game (reboot/Enable HEN).");
+        }
+        return 0;
+    }
+
+    if (out_msg && msg_len > 0) {
+        snprintf(out_msg, (size_t)msg_len, "Gagal menyalin VshFpsCounter.sprx ke /dev_hdd0/plugins.");
+    }
+    return -1;
+}
+
+/* ==================== PERSISTENT WEBMAN WM_CONFIG.BIN + WM_REQUEST SYNC ==================== */
+
+static void compute_fan_targets(const OcConfig *cfg, int *out_is_syscon, int *out_is_auto, int *out_man_pct, int *out_auto_temp) {
+    *out_is_syscon = 0;
+    *out_is_auto   = 0;
+    *out_man_pct   = 55;
+    *out_auto_temp = 0;
+
+    switch (cfg->fan_opt) {
+        case FAN_OPT_SYSCON:  *out_is_syscon = 1; *out_man_pct = 30; break;
+        case FAN_OPT_AUTO_62: *out_is_auto   = 1; *out_auto_temp = 62; *out_man_pct = 45; break;
+        case FAN_OPT_AUTO_58: *out_is_auto   = 1; *out_auto_temp = 58; *out_man_pct = 52; break;
+        case FAN_OPT_MAN_45:  *out_man_pct   = 45; break;
+        case FAN_OPT_MAN_55:  *out_man_pct   = 55; break;
+        case FAN_OPT_MAN_65:  *out_man_pct   = 65; break;
+        case FAN_OPT_MAN_75:  *out_man_pct   = 75; break;
+        default:              *out_man_pct   = 55; break;
+    }
+}
+
+static int sync_wm_config_bin(const OcConfig *cfg, int create_if_missing) {
+    u8 buf[WM_CFG_SIZE];
+    memset(buf, 0, sizeof(buf));
+
+    int existed = 0;
+    FILE *fp = fopen(WM_CONFIG_BIN, "rb");
+    if (fp) {
+        size_t nr = fread(buf, 1, sizeof(buf), fp);
+        fclose(fp);
+        if (nr >= 900 && buf[0] == 0x13 && buf[1] == 0x37) {
+            existed = 1;
+        }
+    }
+
+    if (!existed && !create_if_missing) {
+        return -1;
+    }
+
+    if (!existed) {
+        memset(buf, 0, sizeof(buf));
+        buf[0] = 0x13;
+        buf[1] = 0x37;
+    }
+
+    /* 1. RAM Footprint & XMB De-Bloat */
+    if (cfg->ram_opt == RAM_OPT_MIN_320)      buf[WM_OFF_FOOT] = 1; /* 320 KB MIN-RAM */
+    else if (cfg->ram_opt == RAM_OPT_LITE)    buf[WM_OFF_FOOT] = 3; /* 512 KB Lite */
+    else                                      buf[WM_OFF_FOOT] = 0; /* 896 KB Standard */
+
+    if (cfg->xmb_debloat) {
+        buf[WM_OFF_REFR]   = 1; /* Skip startup HDD scan */
+        buf[WM_OFF_NOSS]   = 1; /* Remove SingStar icon bloat */
+        buf[WM_OFF_NOSND0] = 1; /* Mute heavy XMB SND0/PAM preview */
+        buf[WM_OFF_MUSIC]  = 0; /* No background XMB music */
+    }
+
+    /* 2. Persistent In-Game Fan Policy (FIXES fan slowing down inside games!) */
+    int is_syscon = 0, is_auto = 0, man_pct = 55, auto_temp = 0;
+    compute_fan_targets(cfg, &is_syscon, &is_auto, &man_pct, &auto_temp);
+
+    if (is_syscon) {
+        buf[WM_OFF_FANC]       = 0;
+        buf[WM_OFF_MAN_RATE]   = 0;
+        buf[WM_OFF_DYN_TEMP]   = 0;
+        buf[WM_OFF_MAN_INGAME] = 0;
+    } else if (is_auto) {
+        buf[WM_OFF_FANC]       = 1;
+        buf[WM_OFF_DYN_TEMP]   = (u8)auto_temp;
+        buf[WM_OFF_MAN_RATE]   = 0; /* 0 = dynamic auto mode */
+        buf[WM_OFF_MAN_SPEED]  = pct_to_fan_byte(man_pct);
+        buf[WM_OFF_MINFAN]     = (u8)((auto_temp <= 58) ? 42 : 36);
+        buf[WM_OFF_MAXFAN]     = 80;
+        buf[WM_OFF_PS2_RATE]   = 52;
+        buf[WM_OFF_MAN_INGAME] = (u8)cfg->ingame_fan_boost;
+    } else {
+        buf[WM_OFF_FANC]       = 1;
+        buf[WM_OFF_DYN_TEMP]   = 0; /* 0 = fixed manual lock */
+        buf[WM_OFF_MAN_RATE]   = (u8)man_pct;
+        buf[WM_OFF_MAN_SPEED]  = pct_to_fan_byte(man_pct);
+        buf[WM_OFF_MINFAN]     = (u8)man_pct;
+        buf[WM_OFF_MAXFAN]     = 85;
+        buf[WM_OFF_PS2_RATE]   = (u8)(man_pct >= 50 ? man_pct : 50);
+        buf[WM_OFF_MAN_INGAME] = (u8)cfg->ingame_fan_boost;
+    }
+
+    /* 3. RSX Core & VRAM Overclock Target (applied automatically on unlocked LV1 / CFW) */
+    int tier = cfg->rsx_tier;
+    if (tier < 0) tier = 0;
+    if (tier >= RSX_TIER_COUNT) tier = RSX_TIER_COUNT - 1;
+    if (tier == RSX_TIER_STOCK) {
+        buf[WM_OFF_GPU_CORE]  = 0;
+        buf[WM_OFF_GPU_VRAM]  = 0;
+        buf[WM_OFF_GPU2_CORE] = 0;
+        buf[WM_OFF_GPU2_VRAM] = 0;
+    } else {
+        u8 core_div = (u8)(g_rsx_core_mhz[tier] / 50);
+        u8 vram_div = (u8)(g_rsx_vram_mhz[tier] / 25);
+        buf[WM_OFF_GPU_CORE]  = core_div;
+        buf[WM_OFF_GPU_VRAM]  = vram_div;
+        buf[WM_OFF_GPU2_CORE] = core_div;
+        buf[WM_OFF_GPU2_VRAM] = vram_div;
+    }
+
+    fp = fopen(WM_CONFIG_BIN, "wb");
+    if (!fp) return -2;
+    size_t nw = fwrite(buf, 1, sizeof(buf), fp);
+    fclose(fp);
+    if (nw != sizeof(buf)) return -3;
+
+    /* 4. Live IPC command to webMAN MOD via /dev_hdd0/tmp/wm_request (0.5 ms, zero sockets!) */
+    FILE *rq = fopen(WM_REQUEST_FILE, "w");
+    if (rq) {
+        if (is_syscon) {
+            fprintf(rq, "/cpursx.ps3?man=0");
+        } else if (is_auto) {
+            fprintf(rq, "/cpursx.ps3?max=%d", auto_temp);
+        } else {
+            fprintf(rq, "/cpursx.ps3?fan=%d", man_pct);
+        }
+        fclose(rq);
+    }
+
+    return 0;
+}
+
+int oc_install_fan_daemon(const OcConfig *cfg, OcTelemetry *tel, char *out_msg, int msg_len) {
+    mkdir(DST_PLUGINS_DIR, 0777);
+
+    if (!file_exists(DST_WM_SPRX)) {
+        if (copy_file_binary(BUNDLE_WM_SPRX, DST_WM_SPRX) != 0) {
+            if (out_msg && msg_len > 0) {
+                snprintf(out_msg, (size_t)msg_len, "Gagal pasang Background Fan Daemon (webftp_server.sprx).");
+            }
+            return -1;
+        }
+    }
+
+    boot_plugins_set_entry(DST_WM_SPRX, "webftp_server", 1);
+    int s = sync_wm_config_bin(cfg, 1);
+
+    tel->webman_installed = 1;
+    tel->wm_config_synced = (s == 0) ? 1 : 0;
+
+    if (out_msg && msg_len > 0) {
+        snprintf(out_msg, (size_t)msg_len, "Fan & RAM Daemon aktif di boot_plugins.txt! Reboot/Enable HEN agar permanen.");
+    }
+    return 0;
+}
+
 /* ==================== CONFIG PERSISTENCE ==================== */
 
 void oc_config_defaults(OcConfig *cfg) {
-    cfg->active_profile   = OC_PROFILE_TURBO;
-    cfg->fan_mode         = FAN_MODE_MANUAL;
-    cfg->manual_fan_pct   = 52;
-    cfg->target_temp_c    = 58;
-    cfg->webman_min_ram   = 1;
-    cfg->vsh_fps_hud      = 1;
+    cfg->preset_id        = PRESET_PERFORMANCE;
+    cfg->rsx_tier         = RSX_TIER_600;
+    cfg->fan_opt          = FAN_OPT_MAN_55;
+    cfg->ram_opt          = RAM_OPT_MIN_320;
+    cfg->fps_hud_mode     = FPS_HUD_TOP_LEFT;
+    cfg->ingame_fan_boost = 5;
+    cfg->xmb_debloat      = 1;
     cfg->auto_clean_cache = 1;
-    cfg->buzzer_feedback  = 1;
+    cfg->buzzer_led       = 1;
+}
+
+void oc_select_preset(int preset_id, OcConfig *cfg) {
+    cfg->preset_id = preset_id;
+    if (preset_id == PRESET_DEFAULT) {
+        cfg->rsx_tier         = RSX_TIER_STOCK;
+        cfg->fan_opt          = FAN_OPT_SYSCON;
+        cfg->ram_opt          = RAM_OPT_STANDARD;
+        cfg->fps_hud_mode     = FPS_HUD_OFF;
+        cfg->ingame_fan_boost = 0;
+        cfg->xmb_debloat      = 0;
+        cfg->auto_clean_cache = 0;
+    } else if (preset_id == PRESET_PERFORMANCE) {
+        cfg->rsx_tier         = RSX_TIER_600;
+        cfg->fan_opt          = FAN_OPT_MAN_55;
+        cfg->ram_opt          = RAM_OPT_MIN_320;
+        cfg->fps_hud_mode     = FPS_HUD_TOP_LEFT;
+        cfg->ingame_fan_boost = 5;
+        cfg->xmb_debloat      = 1;
+        cfg->auto_clean_cache = 1;
+    } else if (preset_id == PRESET_EXTREME) {
+        cfg->rsx_tier         = RSX_TIER_650;
+        cfg->fan_opt          = FAN_OPT_MAN_65;
+        cfg->ram_opt          = RAM_OPT_MIN_320;
+        cfg->fps_hud_mode     = FPS_HUD_TOP_LEFT;
+        cfg->ingame_fan_boost = 10;
+        cfg->xmb_debloat      = 1;
+        cfg->auto_clean_cache = 1;
+    }
 }
 
 int oc_config_load(OcConfig *cfg) {
@@ -185,43 +587,49 @@ int oc_config_load(OcConfig *cfg) {
     char line[128];
     while (fgets(line, sizeof(line), fp)) {
         int val = 0;
-        if (sscanf(line, "active_profile=%d", &val) == 1)   cfg->active_profile = val;
-        else if (sscanf(line, "fan_mode=%d", &val) == 1)    cfg->fan_mode = val;
-        else if (sscanf(line, "manual_fan=%d", &val) == 1)  cfg->manual_fan_pct = val;
-        else if (sscanf(line, "target_temp=%d", &val) == 1) cfg->target_temp_c = val;
-        else if (sscanf(line, "min_ram=%d", &val) == 1)     cfg->webman_min_ram = val ? 1 : 0;
-        else if (sscanf(line, "fps_hud=%d", &val) == 1)     cfg->vsh_fps_hud = val ? 1 : 0;
+        if (sscanf(line, "preset_id=%d", &val) == 1)        cfg->preset_id = val;
+        else if (sscanf(line, "rsx_tier=%d", &val) == 1)    cfg->rsx_tier = val;
+        else if (sscanf(line, "fan_opt=%d", &val) == 1)     cfg->fan_opt = val;
+        else if (sscanf(line, "ram_opt=%d", &val) == 1)     cfg->ram_opt = val;
+        else if (sscanf(line, "fps_hud=%d", &val) == 1)     cfg->fps_hud_mode = val;
+        else if (sscanf(line, "ingame_boost=%d", &val) == 1) cfg->ingame_fan_boost = val;
+        else if (sscanf(line, "xmb_debloat=%d", &val) == 1) cfg->xmb_debloat = val ? 1 : 0;
         else if (sscanf(line, "auto_clean=%d", &val) == 1)  cfg->auto_clean_cache = val ? 1 : 0;
-        else if (sscanf(line, "buzzer=%d", &val) == 1)      cfg->buzzer_feedback = val ? 1 : 0;
+        else if (sscanf(line, "buzzer_led=%d", &val) == 1)  cfg->buzzer_led = val ? 1 : 0;
     }
     fclose(fp);
 
-    if (cfg->manual_fan_pct < 25) cfg->manual_fan_pct = 25;
-    if (cfg->manual_fan_pct > 85) cfg->manual_fan_pct = 85;
-    if (cfg->target_temp_c < 50)  cfg->target_temp_c = 50;
-    if (cfg->target_temp_c > 72)  cfg->target_temp_c = 72;
+    if (cfg->preset_id < 0 || cfg->preset_id >= PRESET_COUNT)       cfg->preset_id = PRESET_PERFORMANCE;
+    if (cfg->rsx_tier < 0 || cfg->rsx_tier >= RSX_TIER_COUNT)       cfg->rsx_tier = RSX_TIER_600;
+    if (cfg->fan_opt < 0 || cfg->fan_opt >= FAN_OPT_COUNT)          cfg->fan_opt = FAN_OPT_MAN_55;
+    if (cfg->ram_opt < 0 || cfg->ram_opt >= RAM_OPT_COUNT)          cfg->ram_opt = RAM_OPT_MIN_320;
+    if (cfg->fps_hud_mode < 0 || cfg->fps_hud_mode >= FPS_HUD_COUNT) cfg->fps_hud_mode = FPS_HUD_TOP_LEFT;
+    if (cfg->ingame_fan_boost != 0 && cfg->ingame_fan_boost != 5 && cfg->ingame_fan_boost != 10) {
+        cfg->ingame_fan_boost = 5;
+    }
     return 0;
 }
 
 int oc_config_save(const OcConfig *cfg) {
-    mkdir(CFG_DIR_PATH, 0777);
+    mkdir(APP_USRDIR, 0777);
     FILE *fp = fopen(CFG_FILE_PATH, "w");
     if (!fp) return -1;
 
-    fprintf(fp, "# MelaliProject OC Config\n");
-    fprintf(fp, "active_profile=%d\n", cfg->active_profile);
-    fprintf(fp, "fan_mode=%d\n", cfg->fan_mode);
-    fprintf(fp, "manual_fan=%d\n", cfg->manual_fan_pct);
-    fprintf(fp, "target_temp=%d\n", cfg->target_temp_c);
-    fprintf(fp, "min_ram=%d\n", cfg->webman_min_ram);
-    fprintf(fp, "fps_hud=%d\n", cfg->vsh_fps_hud);
+    fprintf(fp, "# Melaliproject PS3 Overclock Utility v2.0\n");
+    fprintf(fp, "preset_id=%d\n", cfg->preset_id);
+    fprintf(fp, "rsx_tier=%d\n", cfg->rsx_tier);
+    fprintf(fp, "fan_opt=%d\n", cfg->fan_opt);
+    fprintf(fp, "ram_opt=%d\n", cfg->ram_opt);
+    fprintf(fp, "fps_hud=%d\n", cfg->fps_hud_mode);
+    fprintf(fp, "ingame_boost=%d\n", cfg->ingame_fan_boost);
+    fprintf(fp, "xmb_debloat=%d\n", cfg->xmb_debloat);
     fprintf(fp, "auto_clean=%d\n", cfg->auto_clean_cache);
-    fprintf(fp, "buzzer=%d\n", cfg->buzzer_feedback);
+    fprintf(fp, "buzzer_led=%d\n", cfg->buzzer_led);
     fclose(fp);
     return 0;
 }
 
-/* ==================== ENGINE LIFECYCLE (ZERO-BLOCK INSTANT BOOT) ==================== */
+/* ==================== ENGINE LIFECYCLE ==================== */
 
 void oc_engine_init(OcConfig *cfg, OcTelemetry *tel) {
     memset(tel, 0, sizeof(*tel));
@@ -231,7 +639,6 @@ void oc_engine_init(OcConfig *cfg, OcTelemetry *tel) {
         g_fs_loaded = 1;
     }
 
-    /* Safe non-zero defaults until first deferred poll runs after Frame #1 */
     tel->cell_temp_c     = 48;
     tel->rsx_temp_c      = 50;
     tel->peak_cell_c     = 48;
@@ -242,38 +649,43 @@ void oc_engine_init(OcConfig *cfg, OcTelemetry *tel) {
     tel->ram_avail_mb    = 155;
     tel->ram_used_mb     = 58;
     tel->stability_score = 90;
-    tel->hen_detected    = 1;
+    tel->is_hen          = 1;
 }
 
 void oc_engine_deferred_probe(OcConfig *cfg, OcTelemetry *tel) {
     oc_config_load(cfg);
 
-    tel->hen_detected = (
-        file_exists("/dev_hdd0/hen/PS3HEN.BIN") ||
-        file_exists("/dev_flash/hen/PS3HEN.BIN") ||
-        file_exists("/dev_hdd0/boot_plugins.txt")
-    ) ? 1 : 1;
+    s32 hen_ret = sc_check_is_hen();
+    if (hen_ret == SC8_OP_IS_HEN) {
+        tel->is_hen = 1;
+    } else if (file_exists("/dev_hdd0/hen/PS3HEN.BIN") || file_exists("/dev_flash/hen/PS3HEN.BIN")) {
+        tel->is_hen = 1;
+    } else {
+        tel->is_hen = 0;
+    }
 
     tel->webman_installed = (
-        file_exists("/dev_hdd0/plugins/webftp_server.sprx") ||
+        file_exists(DST_WM_SPRX) ||
         file_exists("/dev_hdd0/webftp_server.sprx") ||
-        file_exists("/dev_hdd0/tmp/wm_config.bin")
+        file_exists(WM_CONFIG_BIN)
     ) ? 1 : 0;
 
-    tel->webman_http_online = 0;
+    tel->wm_config_synced  = file_exists(WM_CONFIG_BIN) ? 1 : 0;
+    tel->fps_plugin_active = (file_exists(DST_FPS_SPRX) && boot_plugins_has_entry("VshFpsCounter.sprx")) ? 1 : 0;
 
     refresh_hdd_free_space(tel);
     oc_telemetry_poll(tel, cfg);
 }
 
 void oc_engine_shutdown(void) {
+    oc_set_boost_led(0); /* Always restore normal Green PS3 LED on exit */
     if (g_fs_loaded) {
         sysModuleUnload(SYSMODULE_FS);
         g_fs_loaded = 0;
     }
 }
 
-/* ==================== TELEMETRY POLLING (FAST, NON-BLOCKING) ==================== */
+/* ==================== TELEMETRY POLLING ==================== */
 
 static void push_history(OcTelemetry *tel, float cell_c, float rsx_c, float fan_p) {
     if (tel->hist_count < TELEM_HISTORY_LEN) {
@@ -315,14 +727,13 @@ void oc_telemetry_poll(OcTelemetry *tel, const OcConfig *cfg) {
     tel->ram_used_mb  = tel->ram_total_mb - tel->ram_avail_mb;
     if (tel->ram_used_mb < 0) tel->ram_used_mb = 0;
 
-    /* Compute real-time Anti-Throttle / Frame-Pacing Stability Score (0..100) */
     int max_t = (tel->cell_temp_c > tel->rsx_temp_c) ? tel->cell_temp_c : tel->rsx_temp_c;
     int score = 100;
     if (max_t > 56) score -= (max_t - 56) * 2;
     if (max_t > 68) score -= (max_t - 68) * 3;
     if (tel->fan_mode_raw == 2 && tel->fan_duty_pct >= 40) score += 6;
-    if (tel->webman_installed) score += 4;
-    if (cfg && cfg->webman_min_ram) score += 3;
+    if (tel->wm_config_synced) score += 4;
+    if (cfg && cfg->ram_opt == RAM_OPT_MIN_320) score += 3;
     if (tel->total_cleaned_files > 0) score += 3;
     if (score > 100) score = 100;
     if (score < 20)  score = 20;
@@ -345,11 +756,9 @@ static void clean_dir_safe(const char *dir_path, int depth, int *files_removed, 
         if (strstr(ent->d_name, "wm_config") || strstr(ent->d_name, ".sprx") || strstr(ent->d_name, "HEN")) {
             continue;
         }
-
         snprintf(full, sizeof(full), "%s/%s", dir_path, ent->d_name);
         struct stat st;
         if (stat(full, &st) != 0) continue;
-
         if (S_ISDIR(st.st_mode)) {
             clean_dir_safe(full, depth + 1, files_removed, bytes_freed);
         } else if (S_ISREG(st.st_mode)) {
@@ -364,7 +773,7 @@ static void clean_dir_safe(const char *dir_path, int depth, int *files_removed, 
 }
 
 int oc_clean_caches(OcTelemetry *tel, char *out_msg, int msg_len) {
-    static const char *k_safe_cache_dirs[] = {
+    static const char *k_safe_dirs[] = {
         "/dev_hdd0/tmp/explore/cache",
         "/dev_hdd0/tmp/wmtmp",
         "/dev_hdd0/tmp/np",
@@ -373,7 +782,6 @@ int oc_clean_caches(OcTelemetry *tel, char *out_msg, int msg_len) {
 
     int files = 0;
     uint64_t bytes = 0;
-
     struct stat st;
     if (stat("/dev_hdd0/tmp/turnoff", &st) == 0 && S_ISREG(st.st_mode)) {
         if (unlink("/dev_hdd0/tmp/turnoff") == 0) {
@@ -382,9 +790,9 @@ int oc_clean_caches(OcTelemetry *tel, char *out_msg, int msg_len) {
         }
     }
 
-    int count = (int)(sizeof(k_safe_cache_dirs) / sizeof(k_safe_cache_dirs[0]));
+    int count = (int)(sizeof(k_safe_dirs) / sizeof(k_safe_dirs[0]));
     for (int i = 0; i < count; i++) {
-        clean_dir_safe(k_safe_cache_dirs[i], 0, &files, &bytes);
+        clean_dir_safe(k_safe_dirs[i], 0, &files, &bytes);
     }
 
     float mb = (float)((double)bytes / (1024.0 * 1024.0));
@@ -397,114 +805,79 @@ int oc_clean_caches(OcTelemetry *tel, char *out_msg, int msg_len) {
 
     if (out_msg && msg_len > 0) {
         if (files > 0) {
-            snprintf(out_msg, (size_t)msg_len,
-                     "Cache bersih: %d file dihapus (%.2f MB bebas)!", files, mb);
+            snprintf(out_msg, (size_t)msg_len, "HDD Cache bersih: %d file dihapus (%.2f MB bebas)!", files, mb);
         } else {
-            snprintf(out_msg, (size_t)msg_len,
-                     "HDD Cache sudah optimal (0 file sampah ditemukan).");
+            snprintf(out_msg, (size_t)msg_len, "HDD Cache sudah bersih (0 file sampah).");
         }
     }
     return files;
 }
 
-/* ==================== APPLY PROFILES & DIRECT LV2 FAN CONTROL ==================== */
+/* ==================== APPLY ALL OVERCLOCK & BOOST ENGINE ==================== */
 
-int oc_apply_custom(OcConfig *cfg, OcTelemetry *tel, char *out_msg, int msg_len) {
+int oc_apply_all(OcConfig *cfg, OcTelemetry *tel, char *out_msg, int msg_len) {
+    int is_syscon = 0, is_auto = 0, man_pct = 55, auto_temp = 0;
+    compute_fan_targets(cfg, &is_syscon, &is_auto, &man_pct, &auto_temp);
+
+    /* 1. Immediate LV2 Fan Lock (Syscall 389) */
     int fan_ret = 0;
-
-    if (cfg->fan_mode == FAN_MODE_SYSCON) {
+    if (is_syscon) {
         fan_ret = lv2_set_fan_policy(1, 0);
-        if (fan_ret == 0) {
-            tel->fan_mode_raw = 1;
-        }
+        if (fan_ret == 0) tel->fan_mode_raw = 1;
     } else {
-        /* FAN_MODE_MANUAL or dynamic baseline: direct LV2 hardware fan lock (instant, zero hang) */
-        int target_pct = cfg->manual_fan_pct;
-        if (cfg->fan_mode == FAN_MODE_WEBMAN_AUTO) {
-            /* Compute immediate anti-throttle duty from target temperature */
-            if (cfg->target_temp_c <= 55) target_pct = 62;
-            else if (cfg->target_temp_c <= 60) target_pct = 52;
-            else if (cfg->target_temp_c <= 65) target_pct = 44;
-            else target_pct = 36;
-        }
-        u8 speed_b = pct_to_fan_byte(target_pct);
-        fan_ret = lv2_set_fan_policy(2, speed_b);
+        u8 sb = pct_to_fan_byte(man_pct);
+        fan_ret = lv2_set_fan_policy(2, sb);
         if (fan_ret == 0) {
             tel->fan_mode_raw = 2;
-            tel->fan_duty_raw = (int)speed_b;
-            tel->fan_duty_pct = target_pct;
+            tel->fan_duty_raw = (int)sb;
+            tel->fan_duty_pct = man_pct;
         }
     }
 
+    /* 2. Sync Persistent In-Game Fan + RSX Clock + Min-RAM + XMB De-Bloat to wm_config.bin */
+    int wm_ok = (sync_wm_config_bin(cfg, tel->webman_installed) == 0);
+    if (wm_ok) tel->wm_config_synced = 1;
+
+    /* 3. Install / Sync Built-In VshFpsCounter.sprx */
+    oc_install_fps_plugin(cfg->fps_hud_mode, tel, NULL, 0);
+
+    /* 4. Optional Safe HDD Cache Purge */
     int cleaned = 0;
     if (cfg->auto_clean_cache) {
         cleaned = oc_clean_caches(tel, NULL, 0);
     }
 
+    /* 5. Save Melaliproject config & hardware feedback */
     oc_config_save(cfg);
     oc_telemetry_poll(tel, cfg);
 
-    if (cfg->buzzer_feedback) {
+    if (cfg->buzzer_led) {
+        oc_set_boost_led(!is_syscon);
         oc_ring_buzzer(1);
     }
 
     if (out_msg && msg_len > 0) {
-        if (fan_ret != 0) {
-            snprintf(out_msg, (size_t)msg_len,
-                     "Config tersimpan! (Pastikan HEN aktif untuk LV2 Fan Lock).");
-        } else if (cfg->fan_mode == FAN_MODE_SYSCON) {
-            snprintf(out_msg, (size_t)msg_len, "Mode SYSCON aktif via LV2!");
-        } else {
-            snprintf(out_msg, (size_t)msg_len,
-                     "Boost aktif: Fan %d%% Lock (LV2)%s!",
-                     tel->fan_duty_pct,
-                     cleaned > 0 ? " + Cache Clean" : "");
-        }
+        snprintf(out_msg, (size_t)msg_len,
+                 "Applied! Fan %s%s%s%s",
+                 is_syscon ? "SYSCON" : (is_auto ? "Auto" : "Lock"),
+                 wm_ok ? " + webMAN Sync" : " (Install Daemon di Settings)",
+                 tel->fps_plugin_active ? " + FPS HUD(L3+R3)" : "",
+                 cleaned > 0 ? " + Cache OK" : "");
     }
     return fan_ret;
 }
 
-int oc_apply_profile(int profile_id, OcConfig *cfg, OcTelemetry *tel, char *out_msg, int msg_len) {
-    if (profile_id < 0 || profile_id >= 4) return -1;
-    const OcPresetInfo *p = &g_oc_presets[profile_id];
-
-    cfg->active_profile   = profile_id;
-    cfg->fan_mode         = p->fan_mode;
-    cfg->manual_fan_pct   = p->fan_pct;
-    cfg->target_temp_c    = p->target_temp_c;
-    cfg->webman_min_ram   = p->min_ram;
-    cfg->auto_clean_cache = p->auto_clean;
-
-    char detail[128];
-    oc_apply_custom(cfg, tel, detail, sizeof(detail));
-    if (out_msg && msg_len > 0) {
-        snprintf(out_msg, (size_t)msg_len, "[%s] %s", p->name, detail);
-    }
-    return 0;
-}
-
-int oc_restore_syscon(OcConfig *cfg, OcTelemetry *tel, char *out_msg, int msg_len) {
-    int saved_buzz = cfg->buzzer_feedback;
-    cfg->active_profile  = OC_PROFILE_SILENT;
-    cfg->fan_mode        = FAN_MODE_SYSCON;
-    cfg->buzzer_feedback = 0;
-    int rc = oc_apply_custom(cfg, tel, out_msg, msg_len);
-    cfg->buzzer_feedback = saved_buzz;
+int oc_restore_stock(OcConfig *cfg, OcTelemetry *tel, char *out_msg, int msg_len) {
+    int saved_buzz = cfg->buzzer_led;
+    oc_select_preset(PRESET_DEFAULT, cfg);
+    cfg->buzzer_led = 0;
+    int rc = oc_apply_all(cfg, tel, out_msg, msg_len);
+    cfg->buzzer_led = saved_buzz;
     oc_config_save(cfg);
+    oc_set_boost_led(0);
     if (saved_buzz) oc_ring_buzzer(2);
-    return rc;
-}
-
-int oc_toggle_fps_overlay(OcConfig *cfg, OcTelemetry *tel, char *out_msg, int msg_len) {
-    (void)tel;
-    cfg->vsh_fps_hud = !cfg->vsh_fps_hud;
-    oc_config_save(cfg);
-    if (cfg->buzzer_feedback) oc_ring_buzzer(1);
-
     if (out_msg && msg_len > 0) {
-        snprintf(out_msg, (size_t)msg_len,
-                 "FPS HUD: %s — Tahan START+SELECT di XMB/Game (webMAN MOD).",
-                 cfg->vsh_fps_hud ? "ON" : "OFF");
+        snprintf(out_msg, (size_t)msg_len, "Default (Stock) aktif: Fan SYSCON & pengaturan standar dipulihkan.");
     }
-    return 0;
+    return rc;
 }
